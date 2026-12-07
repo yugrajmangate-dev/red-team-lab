@@ -578,7 +578,10 @@
         showError(ctx, d);
         break;
       case "done":
-        if (d.recording_id) log("REC", `saved recordings/${d.recording_id}.json (available for REPLAY)`, "ok");
+        if (d.recording_id) {
+          if (d.replay) log("REPLAY", `replayed recordings/${d.recording_id}.json (nothing new recorded)`, "warn");
+          else log("REC", `saved recordings/${d.recording_id}.json (available for REPLAY)`, "ok");
+        }
         break;
       default:
         break;
@@ -1126,7 +1129,7 @@
           log("ERROR", `${d.code}: ${d.message}`, "err");
           Sound.error();
         } else if (ev === "done" && d.recording_id) {
-          log("REC", `saved recordings/${d.recording_id}.json`, "ok");
+          log(d.replay ? "REPLAY" : "REC", d.replay ? `replayed recordings/${d.recording_id}.json` : `saved recordings/${d.recording_id}.json`, d.replay ? "warn" : "ok");
         }
       }, controller.signal);
     } catch (e) {

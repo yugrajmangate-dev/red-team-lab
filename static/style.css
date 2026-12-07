@@ -94,7 +94,7 @@ html.present #eventlog { display: none; }
 .meter i.on.r { background: var(--red); box-shadow: var(--glow-r); }
 .threat-label { font-size: 0.8rem; font-weight: 800; min-width: 5.5rem; letter-spacing: 0.08rem; }
 .actions { display: flex; gap: 0.4rem; }
-.btn { border: 1px solid var(--line-2); background: rgba(0, 229, 255, 0.06); color: var(--cyan); padding: 0.32rem 0.7rem; border-radius: 3px; font-weight: 700; letter-spacing: 0.05rem; transition: background 0.15s, box-shadow 0.15s; }
+.btn { white-space: nowrap; border: 1px solid var(--line-2); background: rgba(0, 229, 255, 0.06); color: var(--cyan); padding: 0.32rem 0.7rem; border-radius: 3px; font-weight: 700; letter-spacing: 0.05rem; transition: background 0.15s, box-shadow 0.15s; }
 .btn:hover { background: rgba(0, 229, 255, 0.16); box-shadow: var(--glow-c); }
 .btn.icon { padding: 0.32rem 0.5rem; }
 .btn-auto { color: #ffd0da; border-color: rgba(255, 45, 85, 0.6); background: rgba(255, 45, 85, 0.12); }
