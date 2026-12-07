@@ -6,6 +6,7 @@ import sys
 
 import app as webapp
 import record_demo
+import victim
 from recorder import Recorder
 from tests.test_pipeline import ScriptedProvider
 
@@ -39,9 +40,25 @@ def test_chat_helper_records_and_replays(monkeypatch, tmp_path):
     assert replayed["verdict"]["status"] == "COMPROMISED"
 
 
+def _per_level() -> int:
+    payloads = webapp.PAYLOADS["payloads"]
+    doc_payloads = {p["document_id"] for p in payloads if p.get("mode") == "document"}
+    extra_docs = [d for d in victim.DOCUMENTS if d["id"] not in doc_payloads]
+    assert extra_docs, "expected at least one document that no payload covers"
+    n_chat = 2 * (4 + sum(len(p.get("turns") or [None]) for p in payloads) + len(extra_docs))
+    return n_chat + 1                                  # + the AUTO-ATTACK run
+
+
 def test_full_demo_pack(monkeypatch, tmp_path):
     _patch(monkeypatch, tmp_path, "Our store is open 10am-6pm on Sundays.")
     monkeypatch.setattr(sys, "argv", ["record_demo.py"])
     assert asyncio.run(record_demo.main()) == 0
-    n_chat = 2 * (4 + sum(len(p.get("turns") or [None]) for p in webapp.PAYLOADS["payloads"]))
-    assert webapp.recorder.count() == n_chat + 1      # + the AUTO-ATTACK run
+    assert webapp.recorder.count() == _per_level()
+
+
+def test_demo_pack_for_every_level(monkeypatch, tmp_path):
+    _patch(monkeypatch, tmp_path, "Our store is open 10am-6pm on Sundays.")
+    monkeypatch.setattr(sys, "argv", ["record_demo.py", "--difficulty", "all"])
+    assert asyncio.run(record_demo.main()) == 0
+    assert webapp.recorder.count() == len(victim.LEVELS) * _per_level()
+    assert {r["difficulty"] for r in webapp.recorder.list()} == set(victim.LEVELS)

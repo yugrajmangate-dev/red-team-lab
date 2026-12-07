@@ -50,6 +50,22 @@ _Last updated: 2026-12-08_
 
 ## Pending / ideas
 
+- **Public replay-only copy on Render (decided 2026-12-08, in progress).** Done:
+  `record_demo.py --difficulty all` and document summaries in the demo pack (tested). To do:
+  1. `REPLAY_ONLY` setting: never call or ping a model, never record; a request with
+     `replay: false` gets an explicit error (no silent switch); status reports the recorded
+     model; warm-up is a no-op.
+  2. `hosted.py` entry point: the only way to bind `0.0.0.0` (on `$PORT`), and it forces
+     `REPLAY_ONLY=1`. `run.py` stays on `127.0.0.1`. Document this exception in CLAUDE.md.
+  3. UI: `SANDBOX • HOSTED` badge, REPLAY locked (L explains why), intro / boot / terminal text
+     says the replies were recorded on a laptop and no model runs here, "no recording" hint
+     points to the local version.
+  4. Record a fresh pack with the real model: `python3 record_demo.py --difficulty all`
+     (~12 min), commit those recordings only (not the personal session recordings).
+  5. `render.yaml` (free web service, health check `/api/health`) + README section and
+     "Deploy to Render" link; the user signs in to Render and connects the repo.
+  6. Tests for replay-only mode, docs, push.
+
 - Not tested against the cloud providers with real keys (adapters are unit-tested with mocked
   HTTP only).
 - Windows not tested on a real machine (code paths: `py` launcher, ANSI, UTF-8 I/O).

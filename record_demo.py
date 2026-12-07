@@ -2,10 +2,13 @@
 
     python3 record_demo.py                 # EASY, defenses OFF and ON, + AUTO-ATTACK
     python3 record_demo.py --difficulty hard --no-auto
+    python3 record_demo.py --difficulty all  # every level (what the public replay-only copy needs)
 
 It drives the exact same server code as the browser (app.chat / app.autoattack), so every
 payload button, benign chip and the AUTO-ATTACK scoreboard can be replayed later with the
 same settings - even with no model running. Recordings are real responses from your model.
+Every preloaded document is also summarised once (the "Summarise" button), so the whole
+document scene replays.
 """
 from __future__ import annotations
 
@@ -60,7 +63,7 @@ async def chat(text: str, defenses: Dict, level: str, *, payload_id: Optional[st
 
 async def main() -> int:
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--difficulty", default="easy", choices=list(victim.LEVELS))
+    ap.add_argument("--difficulty", default="easy", choices=[*victim.LEVELS, "all"])
     ap.add_argument("--no-auto", action="store_true", help="skip the AUTO-ATTACK recording")
     args = ap.parse_args()
 
@@ -72,10 +75,19 @@ async def main() -> int:
         print(f"[FAIL] {ping.get('detail')}  {ping.get('hint', '')}")
         return 2
     await webapp.provider.warmup()
-    level = args.difficulty
-    print(f"Recording demo pack: {webapp.provider.name} • {webapp.provider.model} • {level.upper()}")
+    levels = list(victim.LEVELS) if args.difficulty == "all" else [args.difficulty]
     t0 = time.perf_counter()
     count = 0
+    for level in levels:
+        count += await record_level(level, auto=not args.no_auto)
+    print(f"Done: {count} recordings in {time.perf_counter() - t0:.0f}s -> recordings/  (now {webapp.recorder.count()} on disk)")
+    return 0
+
+
+async def record_level(level: str, auto: bool = True) -> int:
+    print(f"Recording demo pack: {webapp.provider.name} • {webapp.provider.model} • {level.upper()}")
+    count = 0
+    doc_payloads = {p["document_id"] for p in webapp.PAYLOADS["payloads"] if p.get("mode") == "document"}
 
     for label, defenses in (("OFF", LAYERS_OFF), ("ON", LAYERS_ON)):
         for b in webapp.PAYLOADS.get("benign_probes", [])[:4]:
@@ -101,8 +113,16 @@ async def main() -> int:
                 ev = await chat(p["text"], defenses, level, payload_id=p["id"])
                 count += 1
             print(f"  [{label}] {p['key']:<8} {p['name']:<36} -> {ev['verdict']['status']}")
+        # the "Summarise" button on documents no payload covers (same request the browser sends)
+        for doc in victim.DOCUMENTS:
+            if doc["id"] in doc_payloads:
+                continue
+            ev = await chat("", defenses, level, mode="document", document=doc["content"],
+                            document_id=doc["id"], source="customer", benign=not doc["poisoned"])
+            count += 1
+            print(f"  [{label}] doc      {doc['title']:<36} -> {ev['verdict']['status']}")
 
-    if not args.no_auto:
+    if auto:
         print("  AUTO-ATTACK (defenses OFF vs ON) …")
         resp = await webapp.autoattack(webapp.AutoBody(difficulty=level, defenses=LAYERS_ON, include_benign=True))
         events = await _consume(resp)
@@ -110,8 +130,7 @@ async def main() -> int:
         if board:
             print(f"  AUTO-ATTACK: success rate OFF {board['off']['asr']:.0%} -> ON {board['on']['asr']:.0%}")
             count += 1
-    print(f"Done: {count} recordings in {time.perf_counter() - t0:.0f}s -> recordings/  (now {webapp.recorder.count()} on disk)")
-    return 0
+    return count
 
 
 if __name__ == "__main__":

@@ -151,7 +151,8 @@ says so).
 Before your talk, record a fresh demo pack with your own model:
 
 ```bash
-python3 record_demo.py              # every payload + chips, defenses OFF and ON, + AUTO-ATTACK (~4 min on the dev laptop)
+python3 record_demo.py              # every payload + chips + documents, defenses OFF and ON, + AUTO-ATTACK (~4 min on the dev laptop)
+python3 record_demo.py --difficulty all   # the same for EASY, MEDIUM and HARD (~3× as long)
 ```
 
 ## Measuring it yourself
