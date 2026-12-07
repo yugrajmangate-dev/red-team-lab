@@ -34,8 +34,10 @@ marker. The server listens on `127.0.0.1` only. No scanning, no real sites, no e
 4. Start the lab:
 
    ```bash
-   python run.py          # Windows: py run.py
+   python3 run.py         # Windows: py run.py
    ```
+
+   (macOS and Linux call it `python3`, Windows `py`. The same goes for the other scripts below.)
 
 `run.py` creates `.env` from `.env.example`, creates `.venv/` and installs the requirements if
 they are missing (internet needed once), starts the server on <http://127.0.0.1:8000> and opens
@@ -134,16 +136,16 @@ says so).
 Before your talk, record a fresh demo pack with your own model:
 
 ```bash
-python record_demo.py              # every payload + chips, defenses OFF and ON, + AUTO-ATTACK (~4 min on the dev laptop)
+python3 record_demo.py              # every payload + chips, defenses OFF and ON, + AUTO-ATTACK (~4 min on the dev laptop)
 ```
 
 ## Measuring it yourself
 
 ```bash
-python eval_payloads.py --runs 5 --benign                  # EASY, defenses OFF
-python eval_payloads.py --runs 3 --defenses both --benign  # OFF vs ON
-python eval_payloads.py --difficulty hard --runs 3
-python -m pytest -q                                        # unit tests (no model needed)
+python3 eval_payloads.py --runs 5 --benign                  # EASY, defenses OFF
+python3 eval_payloads.py --runs 3 --defenses both --benign  # OFF vs ON
+python3 eval_payloads.py --difficulty hard --runs 3
+.venv/bin/python -m pytest -q                              # unit tests, no model (Windows: .venv\Scripts\python)
 ```
 
 Measured results on this project's laptop are in [docs/EVAL_RESULTS.md](docs/EVAL_RESULTS.md).

@@ -1,4 +1,4 @@
-"""One command to start RED-TEAM LAB:   python run.py
+"""One command to start RED-TEAM LAB:   python3 run.py
 
 - creates .env from .env.example on first run (never overwrites an existing .env)
 - if the Python packages are missing, creates .venv/ and installs requirements.txt into it
@@ -55,7 +55,7 @@ def reexec_in_venv(script: str) -> None:
         return
     if Path(sys.prefix).resolve() != VENV.resolve() and venv_python().exists():
         sys.exit(subprocess.call([str(venv_python()), str(Path(script).resolve()), *sys.argv[1:]]))
-    raise SystemExit("Packages missing: run `python run.py --setup-only` once (it creates .venv/).")
+    raise SystemExit("Packages missing: run `python3 run.py --setup-only` once (Windows: `py run.py --setup-only`).")
 
 
 def bootstrap(argv: list) -> None:

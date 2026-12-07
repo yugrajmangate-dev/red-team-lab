@@ -1,7 +1,7 @@
 """Record a fresh REPLAY "demo pack" with the real model, before your talk.
 
-    python record_demo.py                 # EASY, defenses OFF and ON, + AUTO-ATTACK
-    python record_demo.py --difficulty hard --no-auto
+    python3 record_demo.py                 # EASY, defenses OFF and ON, + AUTO-ATTACK
+    python3 record_demo.py --difficulty hard --no-auto
 
 It drives the exact same server code as the browser (app.chat / app.autoattack), so every
 payload button, benign chip and the AUTO-ATTACK scoreboard can be replayed later with the

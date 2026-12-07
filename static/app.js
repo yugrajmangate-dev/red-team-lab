@@ -478,7 +478,7 @@
         bot.meta(h("span", { class: "tag meta" }, "⏹ cancelled"));
         log("INPUT", "request cancelled by a newer one", "warn");
       } else {
-        showError(ctx, { code: "network", message: `Can't reach the RED-TEAM LAB server (${e.message}).`, hint: "Is `python run.py` still running?" });
+        showError(ctx, { code: "network", message: `Can't reach the RED-TEAM LAB server (${e.message}).`, hint: "Is `python3 run.py` still running?" });
       }
     } finally {
       if (state.controller === controller) { state.controller = null; setBusy(false); }

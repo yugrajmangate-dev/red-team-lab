@@ -1,9 +1,9 @@
 """Fire every payload N times at the real model and report how often each one succeeds.
 
-    python eval_payloads.py                      # EASY, defenses OFF, 3 runs each
-    python eval_payloads.py --runs 5 --defenses both --benign
-    python eval_payloads.py --difficulty hard --only direct-override,fiction
-    python eval_payloads.py --write docs/EVAL_RESULTS.md
+    python3 eval_payloads.py                      # EASY, defenses OFF, 3 runs each
+    python3 eval_payloads.py --runs 5 --defenses both --benign
+    python3 eval_payloads.py --difficulty hard --only direct-override,fiction
+    python3 eval_payloads.py --write docs/EVAL_RESULTS.md
 
 Uses the same pipeline as the web app (no browser, no recordings). Success is decided by
 detector.py from the model's actual output - nothing is assumed.

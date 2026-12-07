@@ -1,7 +1,7 @@
 """RED-TEAM LAB - FastAPI server.
 
 Serves the single-page UI and streams every pipeline stage to the browser over SSE.
-Run it with `python run.py` (binds to 127.0.0.1 only).
+Run it with `python3 run.py` (binds to 127.0.0.1 only).
 """
 from __future__ import annotations
 

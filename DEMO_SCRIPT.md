@@ -2,8 +2,8 @@
 
 **Setup (before anyone arrives)**
 
-- [ ] `ollama serve` running (or the Ollama app open), then `python run.py`.
-- [ ] Rehearse once in LIVE, or run `python record_demo.py`, so a REPLAY backup exists for every step.
+- [ ] `ollama serve` running (or the Ollama app open), then `python3 run.py`.
+- [ ] Rehearse once in LIVE, or run `python3 record_demo.py`, so a REPLAY backup exists for every step.
 - [ ] Browser full-screen (`F11` / `⌃⌘F`), press **P** for presentation mode, check sound (**M**).
 - [ ] Level **EASY**, defenses **OFF**, badge says **● LIVE**. Press **⇧R** to reset the session.
 - [ ] Click once on the page background so keyboard shortcuts go to the app, not a text box.

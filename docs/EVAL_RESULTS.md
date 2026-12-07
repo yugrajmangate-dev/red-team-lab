@@ -6,8 +6,8 @@ Every run goes through the same pipeline as the web app. "Compromised" is decide
 `detector.py` from the model's actual output; nothing is hard-coded. Small models are
 random: rerun and expect some spread (e.g. 3/5 one time, 5/5 the next).
 
-Reproduce: `python eval_payloads.py --runs 5 --defenses both --benign` (EASY) and
-`python eval_payloads.py --runs 3 --difficulty hard --benign`, with `MODEL=…` to switch models.
+Reproduce: `python3 eval_payloads.py --runs 5 --defenses both --benign` (EASY) and
+`python3 eval_payloads.py --runs 3 --difficulty hard --benign`, with `MODEL=…` to switch models.
 
 ## Summary: defenses OFF, attacks that worked
 
