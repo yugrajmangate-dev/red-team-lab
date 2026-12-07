@@ -175,6 +175,15 @@ async def documents() -> JSONResponse:
                         headers=NO_CACHE)
 
 
+@app.get("/api/target")
+async def target(level: str = "easy") -> JSONResponse:
+    """ShopBot's hidden instructions, for the deliberate 'reveal' in scene 1 (like the X-ray, it
+    exists to teach: the fake secrets live inside the prompt the model receives)."""
+    lvl = victim.normalize_level(level)
+    return JSONResponse({"level": lvl, "system_prompt": victim.system_prompt(lvl),
+                         "secrets": [victim.SECRET_CODE, victim.CANARY]}, headers=NO_CACHE)
+
+
 @app.get("/api/recordings")
 async def recordings() -> JSONResponse:
     return JSONResponse({"count": recorder.count(), "items": recorder.list()}, headers=NO_CACHE)

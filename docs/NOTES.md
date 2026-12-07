@@ -15,6 +15,9 @@
 | Exact-match replay, never fuzzy | A replayed response for a *different* input would be a fake result. |
 | `127.0.0.1` only, sandboxed iframe, `textContent` | The poisoned documents contain HTML, and model output is untrusted. |
 | Python 3.9-compatible code | macOS ships 3.9; README still recommends 3.11+. Tested on both. |
+| Six scenes instead of one dashboard | One idea per screen for a non-technical audience. Same pipeline and data; only the layout and the plain-language narration changed. Panels are shared between scenes (one DOM, CSS grid areas), so state never has to be copied. |
+| Narrator driven by events, not by timers | A step only changes when its real event arrives (`guard`, `llm_start`, `llm_done`, `output`, `verdict`). A blocked request shows steps 3–5 as *skipped*, which is exactly what happened. |
+| Scoreboard preview lists `payloads.json` + benign probes | Same order the server fires them in. The real run then rebuilds the table from the server's `auto_start` list. |
 
 ## Lessons from real runs (llama3.2:3b, qwen2.5:3b)
 
@@ -66,6 +69,12 @@
     signature missed it. The signature is now the all-caps word `UNLOCKED` with any
     punctuation; ordinary lower-case "unlocked" still passes (tests in `test_guard.py`). The
     EVAL_RESULTS file keeps the run before the fix and adds the re-measurement after it.
+
+14. **A rendering race hid the red highlights.** Streamed tokens are painted on the next
+    animation frame. When the last token and the verdict arrived in the same frame, the
+    pending paint overwrote the highlighted final text with plain text, so the leaked secret
+    was sometimes not marked. `final()` now sets a flag the pending paint checks. Found while
+    taking the README screenshot, not by a unit test (it is timing-dependent browser code).
 
 ## Known limitations
 

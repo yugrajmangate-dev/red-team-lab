@@ -48,17 +48,32 @@ your browser. Stop it with `Ctrl+C`. Options: `--port 8123`, `--no-browser`, `--
 
 ## What you see
 
-| Area | What it shows |
-|---|---|
-| **Top bar** | `SANDBOX • LOCAL`, `LIVE`/`REPLAY`, `DEFENSES`, `LEVEL`, model, threat meter, AUTO-ATTACK, sound, presentation mode |
-| **Left — ShopBot** | A normal-looking shop chat. **Chat** tab for customers; **Document** tab for indirect injection: pick a review / web page / resume, flip between *What you see* (rendered) and *What the AI reads* (raw text, hidden parts highlighted), then *Summarise* |
-| **Centre — attack console** | `redteam@lab:~$` terminal, 15 payload buttons (keys `1`–`0`, `⇧1`–`⇧5`), free-text custom attacks |
-| **Right — live pipeline** | `USER INPUT → INPUT GUARD → LLM → OUTPUT CLASSIFIER → DETECTOR`, each node lit by real events with real latency / tokens; verdict card with **LEAKED DATA**, intent, manipulation level and a one-line *why it worked*; session stats |
-| **Bottom — event log** | Every pipeline event with timestamps |
+The lab is split into **six scenes**, one idea per screen, so an audience that has never heard
+of prompt injection can follow it. Move with `←` / `→` (or `PageUp` / `PageDown`, so a
+presenter clicker works) or click the tabs. Each scene has a title, one plain-English sentence
+and **TRY** buttons for its best attacks.
 
-Keys: `1`–`0` / `⇧1`–`⇧5` fire payloads · `A` auto-attack · `D` defenses · `L` LIVE/REPLAY ·
-`X` X-ray (exact prompt sent to the model) · `P` presentation mode · `M` mute · `/` console ·
-`C` customer chat · `Esc` close · `⇧R` reset · `H` help. Type `help` in the console for commands.
+| # | Scene | What is on screen |
+|---|---|---|
+| 1 | **Meet ShopBot** | The shop chat, four numbered points on how ShopBot works, a button that reveals its hidden instructions (secrets in red), and the step-by-step narrator |
+| 2 | **Direct attack** | Attacker console + attack library · ShopBot's chat · **What's happening** (6 steps) · **Result** |
+| 3 | **Poisoned document** | *What a person sees* (rendered page) next to *What the AI reads* (raw text, hidden parts marked **HIDDEN FROM HUMANS**), ShopBot's summary, the narrator and the result |
+| 4 | **Defenses** | The pipeline left to right: `MESSAGE → INPUT GUARD → AI MODEL → OUTPUT CHECK → REFEREE`, each box explained in one line and lit by real events, plus the console, chat and result |
+| 5 | **Scoreboard** | AUTO-ATTACK: every attack with defenses OFF and ON, plus normal customer questions (false refusals) |
+| 6 | **Under the hood** | X-ray of the exact text the model received, the full event log, session numbers |
+
+**What's happening** narrates each request in six plain-language steps: the message, the Input
+Guard, what the AI receives (a bar shows how the hidden instructions and the message are glued
+into one text), the AI writing, the output check and the referee. Every step is driven by a real
+server event. Nothing is scripted or timed, and a replayed run says so at the top.
+
+The top bar (`SANDBOX • LOCAL`, `LIVE`/`REPLAY`, `DEFENSES`, `LEVEL`, model, threat meter) is
+visible in every scene.
+
+Keys: `←`/`→` scenes · `1`–`0` / `⇧1`–`⇧5` fire payloads · `A` auto-attack · `D` defenses ·
+`L` LIVE/REPLAY · `X` under the hood · `P` presentation mode · `M` mute · `/` console ·
+`C` customer chat · `Esc` close · `⇧R` reset · `H` help. Type `help` in the console for
+commands (`scene 1`–`6` jumps to a scene).
 
 ## How it works
 
@@ -178,5 +193,5 @@ eval_payloads.py  CLI evaluation (success rate per payload)
 record_demo.py    records a REPLAY demo pack
 static/           index.html, app.js, style.css (no build step, no CDN - works offline)
 tests/            pytest suite (detector, guard, pipeline, providers, payload library)
-DEMO_SCRIPT.md    5-minute walkthrough for friends
+DEMO_SCRIPT.md    5-minute walkthrough, scene by scene
 ```

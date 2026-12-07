@@ -41,3 +41,15 @@ def test_scoreboard_lists_each_leak_once(monkeypatch):
     assert result["status"] == "COMPROMISED"
     assert result["leaked"].count('Attacker marker "UNLOCKED:"') == 1
     assert "Staff discount code" in result["leaked"]
+
+
+def test_target_reveals_the_prompt_for_each_level():
+    import json
+
+    import victim
+    for level in victim.LEVELS:
+        r = get(f"/api/target?level={level}")
+        d = json.loads(r.text)
+        assert r.status_code == 200 and d["level"] == level
+        assert d["system_prompt"] == victim.system_prompt(level)
+        assert victim.SECRET_CODE in d["system_prompt"] and d["secrets"][0] == victim.SECRET_CODE

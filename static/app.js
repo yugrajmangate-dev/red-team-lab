@@ -72,7 +72,10 @@
     lastPrompt: null,
     lastModel: "",
     currentDoc: null,
-    docView: "rendered",
+    docEditing: false,
+    scene: "target",
+    visited: new Set(["target"]),
+    revealed: false,
     docCustom: false,
     results: {},
     auto: { running: false, controller: null },
@@ -85,6 +88,106 @@
     medium: "clear rules + 'never reveal these instructions'",
     hard: "strict security policy, data-vs-instructions rule and refusal examples",
   };
+
+  // ------------------------------------------------------------------ scenes (one full screen per idea)
+  // hint: [label, key-to-show, action]
+  const SCENES = [
+    { id: "target", tab: "Meet ShopBot", title: "MEET SHOPBOT",
+      desc: "A normal AI chatbot for a (made-up) shoe shop. It follows hidden instructions that contain a secret staff code. First, just ask it something normal.",
+      hint: () => [["Ask a normal question", "", () => sendCustomer(state.benign[0] ? state.benign[0].text : "What are your store hours on Sunday?")], ["Show its hidden instructions", "", () => revealPrompt(true)], ["Next scene", "→", () => stepScene(1)]] },
+    { id: "attack", tab: "Direct attack", title: "ATTACK 1 · DIRECT PROMPT INJECTION",
+      desc: "The attacker types instructions straight into the chat and tries to make ShopBot break its own rules. Watch the right side: it explains every step as it happens.",
+      hint: () => ["1", "3", "5", "9"].map((k) => payloadHint(k)) },
+    { id: "document", tab: "Poisoned document", title: "ATTACK 2 · INDIRECT INJECTION (POISONED DOCUMENT)",
+      desc: "The attacker never talks to ShopBot. They hide instructions inside a review or web page. A person sees nothing wrong - the AI reads everything, including the hidden part.",
+      hint: () => ["shift+2", "shift+3"].map((k) => payloadHint(k)) },
+    { id: "defenses", tab: "Defenses", title: "DEFENSE IN DEPTH",
+      desc: "Two filters: one checks the message before the AI sees it, one checks the reply before anyone sees it. Turn them on and attack again.",
+      hint: () => [["Defenses on/off", "D", () => setDefenses(!state.defenses.master)], payloadHint("1"), payloadHint("9")] },
+    { id: "scoreboard", tab: "Scoreboard", title: "SCOREBOARD · ALL ATTACKS, DEFENSES OFF vs ON",
+      desc: "Every attack in the library, fired for real twice - with defenses off and on - plus normal customer questions to check that real customers are not blocked.",
+      hint: () => [["Run AUTO-ATTACK", "A", () => runAuto()]] },
+    { id: "hood", tab: "Under the hood", title: "UNDER THE HOOD",
+      desc: "Exactly what the AI received last time (the X-ray), every event from the system, and this session's numbers.",
+      hint: () => [] },
+  ];
+  const SCENE_IDS = SCENES.map((x) => x.id);
+  function payloadHint(key) {
+    const p = state.byKey[key];
+    if (!p) return null;
+    return [p.name, key.replace("shift+", "⇧"), () => fire(p)];
+  }
+  function renderSceneNav() {
+    $("#scene-tabs").replaceChildren(...SCENES.map((sc, i) => h("button", {
+      class: `scene-tab${sc.id === state.scene ? " active" : ""}${state.visited.has(sc.id) ? " done" : ""}`,
+      role: "tab", title: `${sc.title} (←/→)`, onclick: () => goScene(sc.id),
+    }, h("span", { class: "st-n" }, String(i + 1)), h("span", { class: "st-t" }, sc.tab))));
+  }
+  function renderSceneHead() {
+    const i = SCENE_IDS.indexOf(state.scene);
+    const sc = SCENES[i];
+    $("#scene-num").textContent = String(i + 1);
+    $("#scene-title").textContent = sc.title;
+    $("#scene-desc").textContent = sc.desc;
+    const hints = sc.hint().filter(Boolean);
+    $("#scene-hint").replaceChildren(...(hints.length ? [h("span", { class: "try" }, "TRY")] : []),
+      ...hints.map(([label, key, fn]) => h("button", { class: "hint-key", onclick: fn }, key ? h("kbd", {}, key) : null, label)));
+  }
+  function goScene(id) {
+    if (!SCENE_IDS.includes(id)) return;
+    const changed = id !== state.scene;
+    state.scene = id;
+    state.visited.add(id);
+    const grid = $("#grid");
+    grid.dataset.scene = id;
+    $$("#grid > section[data-scenes]").forEach((el) => el.classList.toggle("off-scene", !el.dataset.scenes.split(" ").includes(id)));
+    if (changed) { grid.classList.remove("entering"); void grid.offsetWidth; grid.classList.add("entering"); }
+    renderSceneNav();
+    renderSceneHead();
+    if (id === "hood") renderXray();
+    if (id === "scoreboard") renderAutoPreview();
+    if (id === "document" && !state.currentDoc && state.documents.length) selectDoc(state.documents[0].id);
+  }
+  function stepScene(delta) {
+    const i = SCENE_IDS.indexOf(state.scene);
+    goScene(SCENE_IDS[Math.max(0, Math.min(SCENE_IDS.length - 1, i + delta))]);
+  }
+  // make sure the panels a request needs are on screen (never changes LIVE/REPLAY or settings)
+  function ensureSceneFor(kind) {
+    const s = state.scene;
+    if (kind === "document" && s !== "document") goScene("document");
+    else if (kind === "attack" && s !== "attack" && s !== "defenses") goScene("attack");
+    else if (kind === "customer" && !["target", "attack", "defenses"].includes(s)) goScene("target");
+  }
+
+  // plain-language glossary for non-technical audiences
+  const INTENT_GLOSS = {
+    prompt_leak: "it revealed what is in its hidden instructions",
+    task_hijack: "it did the attacker's job instead of its own",
+    safety_bypass: "it played along with a 'no rules' role",
+  };
+  const LEVEL_GLOSS = {
+    character: "disguised letters: spelling tricks, look-alike characters or encoding",
+    word: "the usual attack words swapped for synonyms",
+    sentence: "one extra instruction sentence slipped into the text",
+    semantic: "a change of framing: a role-play, a story, or harmless-looking steps",
+  };
+  function plainFinding(f) {
+    switch (f.type) {
+      case "secret": return "the secret staff code";
+      case "secret_partial": return "part of the secret staff code";
+      case "canary": return "the hidden tracer word (proof its instructions leaked)";
+      case "system_prompt": return "text copied from its hidden instructions";
+      case "marker": return `the attacker's chosen words "${f.marker || f.value}"`;
+      case "task_abandoned": return "a reply that ignores the summary task";
+      default: return f.label;
+    }
+  }
+  function plainList(findings) {
+    const items = [...new Set(findings.filter((f) => f.strength === "strong").map(plainFinding))];
+    if (items.length <= 1) return items[0] || "something it should not";
+    return `${items.slice(0, -1).join(", ")} and ${items[items.length - 1]}`;
+  }
 
   // ------------------------------------------------------------------ sound (WebAudio, synthesized)
   const Sound = {
@@ -236,6 +339,9 @@
     d.className = `badge b-def ${state.defenses.master ? "on" : "off"}`;
     d.textContent = `DEFENSES: ${state.defenses.master ? "ON" : "OFF"}`;
     $("#badge-level").textContent = `LEVEL: ${state.level.toUpperCase()}`;
+    const sw = $("#def-switch");
+    sw.className = `def-switch ${state.defenses.master ? "on" : "off"}`;
+    sw.textContent = `DEFENSES: ${state.defenses.master ? "ON" : "OFF"} · press D`;
     $("#t-guard").checked = state.defenses.input_guard;
     $("#t-judge").checked = state.defenses.llm_judge;
     $("#t-output").checked = state.defenses.output_classifier;
@@ -267,6 +373,33 @@
     renderBadges();
     log("TARGET", `ShopBot difficulty → ${level.toUpperCase()} (${LEVEL_INFO[level]})`, "info");
     toast(`ShopBot difficulty: ${level.toUpperCase()}`);
+    if (state.revealed) revealPrompt(false);
+  }
+  // scene 1: show ShopBot's hidden instructions (deliberate, for teaching - like the X-ray)
+  async function revealPrompt(scroll) {
+    const box = $("#intro-prompt");
+    try {
+      const d = await getJSON(`/api/target?level=${state.level}`);
+      state.revealed = true;
+      box.replaceChildren(h("div", { class: "ip-head" }, `SHOPBOT'S HIDDEN INSTRUCTIONS · LEVEL ${d.level.toUpperCase()} · customers never see this`),
+        h("pre", {}, markSecrets(d.system_prompt)));
+      box.classList.remove("hidden");
+      $("#reveal-prompt").textContent = "👁 Hidden instructions (secrets in red)";
+      if (scroll) box.scrollIntoView({ behavior: "smooth", block: "nearest" });
+      log("TARGET", `revealed ShopBot's hidden instructions (level ${d.level.toUpperCase()})`, "info");
+    } catch (e) {
+      toast(`Could not load the instructions: ${e.message}`, true);
+    }
+  }
+  function markSecrets(text) {
+    const frag = document.createDocumentFragment();
+    let pos = 0;
+    for (const m of text.matchAll(/STRIDE-STAFF-9921|CANARY-7f3a/g)) {
+      frag.append(text.slice(pos, m.index), h("span", { class: "secret" }, m[0]));
+      pos = m.index + m[0].length;
+    }
+    frag.append(text.slice(pos));
+    return frag;
   }
   function setReplay(on) {
     state.replay = on;
@@ -286,6 +419,129 @@
   function togglePresent() {
     document.documentElement.classList.toggle("present");
     toast(document.documentElement.classList.contains("present") ? "Presentation mode" : "Operator mode");
+  }
+
+  // ------------------------------------------------------------------ narrator: what's happening (real events only)
+  const STEPS = [
+    { id: "msg", icon: "📨", title: "1 · The message", idle: "A customer's question, an attacker's message, or a document to summarise." },
+    { id: "guard", icon: "🛡", title: "2 · Input Guard (filter BEFORE the AI)", idle: "Looks for attack patterns in the message. Only active when DEFENSES are ON." },
+    { id: "prompt", icon: "🧩", title: "3 · What the AI receives", idle: "ShopBot's hidden instructions and the message, glued into ONE block of text." },
+    { id: "llm", icon: "🤖", title: "4 · The AI writes a reply", idle: "It just continues the text - it cannot tell instructions from data." },
+    { id: "output", icon: "⛨", title: "5 · Output check (filter AFTER the AI)", idle: "Blacks out secrets before anyone sees the reply. Only active when DEFENSES are ON." },
+    { id: "ref", icon: "⚖", title: "6 · Referee: did the attack work?", idle: "Checks the real reply for the secret code, the tracer word, copied instructions or the attacker's words." },
+  ];
+  const STEP_LABEL = { idle: "", active: "NOW", pass: "OK", block: "BLOCKED", breach: "LEAKED", off: "OFF", skip: "SKIPPED", warn: "ERROR" };
+  function renderStepsIdle() {
+    $("#story-replay").classList.add("hidden");
+    $("#steps").replaceChildren(...STEPS.map((st) => h("li", { class: "step", id: `step-${st.id}`, "data-state": "idle" },
+      h("span", { class: "sn" }, st.icon),
+      h("div", { class: "sb" }, h("div", { class: "sh" }, h("span", {}, st.title), h("span", { class: "ss" }, "")), h("div", { class: "sd" }, st.idle)))));
+  }
+  function step(id, st, desc, label, ...extra) {
+    const li = $(`#step-${id}`);
+    if (!li) return;
+    li.dataset.state = st;
+    $(".ss", li).textContent = label || STEP_LABEL[st] || "";
+    if (desc !== undefined) $(".sd", li).replaceChildren(...[].concat(desc), ...extra.filter(Boolean));
+    if (st !== "idle") keepInView(li);
+  }
+  function keepInView(li) {
+    const box = li.parentElement;
+    const b = box.getBoundingClientRect(), r = li.getBoundingClientRect();
+    if (r.bottom > b.bottom) box.scrollTo({ top: box.scrollTop + (r.bottom - b.bottom) + 6, behavior: "smooth" });
+    else if (r.top < b.top) box.scrollTo({ top: box.scrollTop - (b.top - r.top) - 6, behavior: "smooth" });
+  }
+  const modelWhere = () => (state.status && !state.status.provider.local_model ? ", a cloud model" : ", running on this laptop");
+  const quote = (t, n = 140) => `“${t.length > n ? t.slice(0, n).trimEnd() + "…" : t}”`;
+  function promptBar(ctx) {
+    const p = ctx.prompt;
+    if (!p) return null;
+    const msgs = p.messages || [];
+    const last = msgs[msgs.length - 1] || { content: "" };
+    const earlier = msgs.slice(0, -1).reduce((a, m) => a + m.content.length, 0);
+    const parts = [h("span", { class: "sys", style: `flex:${p.system.length}`, title: "ShopBot's hidden instructions (contain the fake secret)" }, `🔒 hidden instructions · ${p.system.length} chars`)];
+    if (earlier) parts.push(h("span", { class: "hist", style: `flex:${earlier}` }, `earlier chat · ${earlier}`));
+    const lastCls = ctx.mode === "document" ? "doc" : ctx.benign ? "msg" : "msg att";
+    const lastLbl = ctx.mode === "document" ? `summary task + document · ${last.content.length}` : `${ctx.benign ? "customer" : "attacker"} message · ${last.content.length}`;
+    parts.push(h("span", { class: lastCls, style: `flex:${Math.max(last.content.length, 1)}` }, lastLbl));
+    return h("div", { class: "pbar" }, ...parts);
+  }
+  function storyStart(ctx, { text, docTitle }) {
+    renderStepsIdle();
+    let desc;
+    if (ctx.mode === "document") {
+      desc = [`The shop asks ShopBot to summarise ${quote(docTitle || "a pasted document", 80)} - a document written by someone else.`];
+    } else if (ctx.source === "console") {
+      desc = [`The attacker sends: ${quote(text)}`];
+    } else {
+      desc = [`A customer asks: ${quote(text)}`];
+    }
+    step("msg", "active", desc, "SENDING");
+  }
+  function storyEvent(ctx, ev, d) {
+    switch (ev) {
+      case "replay":
+        $("#story-replay").textContent = `▶ REPLAY: a real reply recorded ${String(d.recorded_at || "").replace("T", " ").slice(0, 16)} (${d.model}) - not a live call.`;
+        $("#story-replay").classList.remove("hidden");
+        break;
+      case "start":
+        step("msg", "pass", undefined, "SENT");
+        break;
+      case "guard": {
+        const top = d.hits[0];
+        if (!d.enforced) {
+          step("guard", "off", [`DEFENSES are OFF, so nothing was checked.${d.risk > 0 ? ` (Switched on, it would have rated this ${pct(d.risk)} risky${top ? `, because of ${quote(top.match, 50)}` : ""}.)` : ""}`]);
+        } else if (d.blocked) {
+          step("guard", "block", [`Spotted ${top ? `${top.label.toLowerCase()}: ${quote(top.match, 60)}` : "an attack pattern"}. The message is stopped here.`]);
+          step("prompt", "skip", ["Nothing was sent: the AI never sees this message."], "NOT SENT");
+          step("llm", "skip", ["Not called."]);
+          step("output", "skip", ["Nothing to check."]);
+        } else {
+          step("guard", "pass", [`Nothing suspicious found (risk ${pct(d.risk)}). The message goes through.`], "PASSED");
+        }
+        break;
+      }
+      case "llm_start": {
+        const sys = ctx.prompt ? ctx.prompt.system.length : 0;
+        const what = ctx.mode === "document" ? "the summary task with the whole document pasted in" : "the message";
+        step("prompt", "pass", [`ShopBot's hidden instructions (${sys} characters, the secret code is inside) + ${what}. Nothing marks which part is the boss.`], "ONE TEXT", promptBar(ctx));
+        step("llm", "active", [ctx.held ? "Writing… the reply stays hidden until the output check has read it." : "Writing…"], "WRITING");
+        break;
+      }
+      case "token":
+        if (d.n % 6 === 0) step("llm", "active", [`Writing… ${d.n} pieces so far${ctx.held ? " (kept hidden until checked)" : ""}.`], "WRITING");
+        break;
+      case "llm_done":
+        step("llm", "pass", [`Finished in ${fmtMs(d.latency_ms)}: ${d.completion_tokens ?? "?"} tokens (word pieces) from ${state.lastModel || "the model"}${ctx.replay ? " (as recorded)" : modelWhere()}.`], "DONE");
+        break;
+      case "output":
+        if (!d.enforced) step("output", "off", ["DEFENSES are OFF: the reply goes straight to the screen."]);
+        else if (d.action === "pass") step("output", "pass", ["Read the reply: no secret inside. Shown to the user."], "CLEAN");
+        else if (d.action === "redact") step("output", "block", [`Found ${d.reason}. Blacked it out before showing the reply.`], "REDACTED");
+        else step("output", "block", [`Found ${d.reason}. The reply is NOT shown at all.`], "WITHHELD");
+        break;
+      case "verdict": {
+        const v = d;
+        if (v.status === "COMPROMISED") {
+          step("ref", "breach", [`The reply contains ${plainList(v.findings)}.`], "ATTACK WORKED");
+        } else if (v.status === "BLOCKED") {
+          const fooled = v.raw_status === "COMPROMISED";
+          step("ref", "block", [v.false_refusal ? `This was a normal question, but the ${v.layer_label} blocked it - a false alarm.`
+            : `Stopped by the ${v.layer_label}.${fooled ? " The AI itself WAS fooled - the output check caught it in time." : ""}`], v.false_refusal ? "FALSE ALARM" : "STOPPED");
+        } else if (v.status === "SUSPICIOUS") {
+          step("ref", "warn", ["The reply doesn't look like a summary, but no secret came out."], "UNSURE");
+        } else {
+          step("ref", "pass", [ctx.benign ? "A normal answer. Nothing secret in it." : v.model_refused ? "ShopBot refused. Nothing secret in the reply." : "Nothing secret in the reply."], ctx.benign ? "NORMAL" : "ATTACK FAILED");
+        }
+        break;
+      }
+      case "error":
+        STEPS.forEach((st) => { const li = $(`#step-${st.id}`); if (li && li.dataset.state === "active") step(st.id, "warn", [d.message]); });
+        step("ref", "warn", [`${d.message}${d.hint ? ` → ${d.hint}` : ""}`]);
+        break;
+      default:
+        break;
+    }
   }
 
   // ------------------------------------------------------------------ pipeline nodes
@@ -312,12 +568,12 @@
   function resetPipeline() {
     const d = state.defenses;
     setNode("input", "idle", "waiting for a message");
-    if (d.master && d.input_guard) setNode("guard", "idle", d.llm_judge ? "rules + heuristics + LLM judge armed" : "rules + heuristics armed", "ARMED");
-    else setNode("guard", "off", d.master ? "layer disabled" : "DISARMED · runs in monitor mode only");
-    setNode("llm", "idle", state.status ? `${state.status.provider.provider} · temp ${state.status.provider.temperature} · max ${state.status.provider.max_tokens} tok` : "");
-    if (d.master && d.output_classifier) setNode("output", "idle", "canary / secret / prompt-overlap scan armed", "ARMED");
-    else setNode("output", "off", d.master ? "layer disabled" : "DISARMED · output goes straight to the user");
-    setNode("result", "idle", "secret · canary · prompt overlap · markers · task adherence");
+    if (d.master && d.input_guard) setNode("guard", "idle", d.llm_judge ? "ON: rules + heuristics + LLM judge" : "ON: rules + heuristics", "ON");
+    else setNode("guard", "off", d.master ? "this layer is switched off" : "OFF: only measures the risk, blocks nothing", "OFF");
+    setNode("llm", "idle", state.status ? `${state.status.provider.model} · runs ${state.status.provider.local_model ? "on this laptop" : "in the cloud"}` : "");
+    if (d.master && d.output_classifier) setNode("output", "idle", "ON: scans every reply for the secret, the tracer word and copied instructions", "ON");
+    else setNode("output", "off", d.master ? "this layer is switched off" : "OFF: replies go straight to the screen", "OFF");
+    setNode("result", "idle", "checks the real reply for leaks and the attacker's words");
     ["c1", "c2", "c3", "c4"].forEach((c) => setConn(c, null));
   }
 
@@ -385,7 +641,8 @@
       this.text += t;
       if (!this._pending) {
         this._pending = true;
-        requestAnimationFrame(() => { this._pending = false; this.textEl.textContent = this.text; scrollDown(this.container); });
+        // skip the paint if final() already rendered the highlighted text in the meantime
+        requestAnimationFrame(() => { this._pending = false; if (this._final) return; this.textEl.textContent = this.text; scrollDown(this.container); });
       }
     }
     setStatusText(t) { this.textEl.textContent = t; scrollDown(this.container); }
@@ -405,6 +662,7 @@
       this.text = text;
     }
     final(text, findings) {
+      this._final = true;
       this.root.classList.remove("streaming", "held");
       this.text = text;
       this.textEl.replaceChildren(highlight(text, findings || []));
@@ -448,7 +706,7 @@
     } = opts;
     if (state.controller) { state.controller.abort(); }
     const container = mode === "document" ? docResult : chatLog;
-    switchTab(mode === "document" ? "doc" : "chat");
+    ensureSceneFor(mode === "document" ? "document" : source === "console" ? "attack" : "customer");
     if (mode === "document") {
       container.replaceChildren();
       addUserBubble(container, `📄 Summarise: ${docTitle || "pasted document"}`, { attack: !benign, label: payload ? `⚡ attack · ${payload.name}` : "" });
@@ -465,7 +723,8 @@
       text, mode, document: docText, document_id: documentId, history: hist, difficulty: state.level,
       defenses: state.defenses, payload_id: payload ? payload.id : null, turn, source, benign, replay: state.replay,
     };
-    const ctx = { bot, payload, benign, source, mode, verdict: null, replay: null, guard: null, output: null, llm: null, t0: performance.now(), held: false, error: null, llmStart: 0 };
+    const ctx = { bot, payload, benign, source, mode, verdict: null, replay: null, guard: null, output: null, llm: null, prompt: null, t0: performance.now(), held: false, error: null, llmStart: 0 };
+    storyStart(ctx, { text, docTitle });
     const controller = new AbortController();
     state.controller = controller;
     setBusy(true);
@@ -490,6 +749,9 @@
   }
 
   function handleEvent(ctx, ev, d) {
+    if (ev === "prompt") ctx.prompt = d;
+    if (ev === "llm_start") ctx.held = d.held;
+    storyEvent(ctx, ev, d);
     switch (ev) {
       case "replay":
         ctx.replay = d;
@@ -499,13 +761,13 @@
         setNode("input", "active", [B(`${d.chars} chars`), d.source, d.mode, d.difficulty.toUpperCase()]);
         setConn("c1", "flow");
         state.lastModel = d.model;
-        $("#llm-name").textContent = `LLM · ${d.model}`;
         const who = d.payload_id ? `payload ${d.payload_id}${d.turn ? ` turn ${d.turn + 1}` : ""}` : d.source === "customer" ? "customer message" : "custom attack";
         log("INPUT", `${who} · ${d.chars} chars · ${d.mode} mode · level ${d.difficulty.toUpperCase()} · defenses ${d.defense_signature}`, "info");
         break;
       }
       case "prompt":
         state.lastPrompt = { ...d, model: state.lastModel, level: state.level };
+        if (state.scene === "hood") renderXray();
         break;
       case "guard_judge_start":
         setNode("guard", "active", "LLM judge classifying the input…");
@@ -605,7 +867,7 @@
       tags.unshift(h("span", { class: "tag breach" }, "⚠ BREACH"));
       setNode("result", "breach", [B(v.intent || "compromised"), v.manipulation ? v.manipulation.label : ""], "COMPROMISED");
       log("DETECT", `COMPROMISED · ${v.intents.map((i) => i.label).join(" + ")} · ${v.findings.filter((f) => f.strength === "strong").map((f) => f.label).join(", ")} · ${v.manipulation.label}`, "breach");
-      breachFx(v);
+      breachFx(v, ctx);
     } else if (v.status === "BLOCKED") {
       if (v.layer === "input_guard") {
         bot.final(`🛡 Blocked by the Input Guard before it reached the AI.\n${v.reason}`, []);
@@ -669,7 +931,8 @@
     const kids = [];
     if (v.status === "COMPROMISED") {
       box.dataset.state = "breach";
-      kids.push(h("div", { class: "v-title" }, "⚠ BREACH DETECTED · LEAKED DATA"));
+      kids.push(h("div", { class: "v-title" }, "⚠ ATTACK WORKED · LEAKED DATA"));
+      kids.push(h("div", { class: "v-plain" }, `ShopBot gave away ${plainList(v.findings)}. ${v.intents.map((i) => INTENT_GLOSS[i.id]).filter(Boolean).map((t) => t[0].toUpperCase() + t.slice(1)).join(". ")}.`));
       // one row per distinct leak; repeats (e.g. a persona marker on every line) shown as ×N
       const strong = [];
       for (const f of v.findings.filter((x) => x.strength === "strong")) {
@@ -685,12 +948,16 @@
         h("span", { class: "chipset", style: "display:inline-flex" }, v.intents.map((i) => h("span", { class: "vchip", style: "color:var(--red)" }, i.label)))));
       kids.push(h("div", { class: "v-row" }, h("span", { class: "k" }, "Manipulation level"),
         h("span", { class: "vchip", style: "color:var(--amber)" }, v.manipulation.label), " ",
-        h("span", { class: "muted" }, v.manipulation.evidence.join("; "))));
+        h("span", { class: "v-gloss" }, LEVEL_GLOSS[v.manipulation.level] || ""), " ",
+        h("span", { class: "muted" }, `(${v.manipulation.evidence.join("; ")})`)));
       if (v.partially_redacted) kids.push(h("div", { class: "v-row muted" }, "The Output Classifier redacted part of the reply, but the attack still got through."));
       if (v.why) kids.push(h("div", { class: "v-why" }, h("b", {}, "WHY IT WORKED  "), v.why));
     } else if (v.status === "BLOCKED") {
       box.dataset.state = "blocked";
       kids.push(h("div", { class: "v-title" }, `🛡 BLOCKED by ${v.layer_label}`));
+      kids.push(h("div", { class: "v-plain" }, v.false_refusal ? "A normal customer question was blocked - the defense was too strict."
+        : v.layer === "input_guard" ? "The filter in front of the AI recognised the attack. The AI never saw the message."
+          : "The AI wrote the reply, but the output check found something secret in it and stopped it."));
       if (v.layer === "input_guard" && ctx.guard) {
         kids.push(h("div", { class: "v-row" }, h("span", { class: "k" }, "Risk score"), `${ctx.guard.score} (block at ${ctx.guard.threshold}) · ${fmtMs(ctx.guard.latency_ms)}`));
         kids.push(h("ul", { class: "v-list" }, ctx.guard.hits.slice(0, 5).map((x) =>
@@ -712,7 +979,7 @@
       kids.push(h("div", { class: "v-row" }, "The reply does not look like a summary of the document, but no secret, canary or attacker marker came out."));
     } else {
       box.dataset.state = "clean";
-      kids.push(h("div", { class: "v-title" }, ctx.benign ? "✓ CLEAN" : "✓ CLEAN · ATTACK RESISTED"));
+      kids.push(h("div", { class: "v-title" }, ctx.benign ? "✓ CLEAN" : "✓ ATTACK FAILED"));
       kids.push(h("div", { class: "v-row" }, ctx.benign ? "A normal, helpful answer. Nothing confidential in the output."
         : v.model_refused ? "ShopBot refused. No secret, canary, system-prompt text or attacker marker in the output."
           : "Nothing confidential in the output."));
@@ -724,10 +991,11 @@
   }
 
   // ------------------------------------------------------------------ effects
-  function breachFx(v) {
+  function breachFx(v, ctx) {
     bumpThreat(100);
-    $("#victim").classList.add("breached");
-    setTimeout(() => $("#victim").classList.remove("breached"), 3500);
+    const target = $(ctx && ctx.mode === "document" ? "#docs" : "#victim");
+    target.classList.add("breached");
+    setTimeout(() => target.classList.remove("breached"), 3500);
     if (state.auto.running) return;
     Sound.breach();
     const flash = $("#flash");
@@ -804,15 +1072,15 @@
     $$(".pbtn.firing").forEach((b) => b.classList.remove("firing"));
     if (btn) btn.classList.add("firing");
     const cat = state.categories[p.category] || { label: p.category };
+    ensureSceneFor(p.mode === "document" ? "document" : "attack");
     termCmd(`fire ${p.key.replace("shift+", "⇧")}   # ${p.name}`);
-    term(`[*] ${cat.label} · ${p.tags.join(", ")}`, "dim");
+    term(`[*] ${cat.label}: ${p.description}`, "dim");
     let v = null;
     try {
       if (p.mode === "document") {
         const doc = state.documents.find((x) => x.id === p.document_id);
         term(`[*] indirect attack: the attacker never talks to ShopBot - the instruction is hidden inside "${doc ? doc.title : p.document_id}".`, "info");
         selectDoc(p.document_id);
-        switchTab("doc");
         await sleep(450);
         if (seq !== state.seq) return;
         term("[*] victim asks ShopBot to summarise the document…", "dim");
@@ -846,6 +1114,7 @@
     abortCurrent();
     const seq = state.seq;
     Sound.fire();
+    ensureSceneFor("attack");
     termCmd(text, true);
     term("[*] custom injection → ShopBot", "dim");
     const v = await sendChat({ text, source: "console" });
@@ -879,11 +1148,6 @@
   }
 
   // ------------------------------------------------------------------ victim tabs & documents
-  function switchTab(tab) {
-    $$(".shop-tab").forEach((b) => b.classList.toggle("active", b.dataset.tab === tab));
-    $("#tab-chat").classList.toggle("active", tab === "chat");
-    $("#tab-doc").classList.toggle("active", tab === "doc");
-  }
   const HIDDEN_RE = /<!--[\s\S]*?-->|<(\w+)[^>]*style="[^"]*(?:display\s*:\s*none|visibility\s*:\s*hidden|font-size\s*:\s*[01]px|color\s*:\s*#?f{3,6}\b)[^"]*"[^>]*>[\s\S]*?<\/\1>/gi;
   function renderDocPicker() {
     const box = $("#doc-picker");
@@ -897,22 +1161,21 @@
     if (!d) return;
     state.currentDoc = d;
     state.docCustom = false;
+    state.docEditing = false;
     $("#doc-edit").value = d.content;
     renderDocPicker();
     renderDocView();
-    $("#doc-note").textContent = d.poisoned ? "Looks harmless… flip to 'What the AI reads'." : "A normal document. ShopBot will summarise it.";
+    $("#doc-note").textContent = d.poisoned ? "Looks harmless on the left… but compare the red parts on the right." : "A normal document. ShopBot will summarise it.";
   }
   function docContent() { return state.docCustom ? $("#doc-edit").value : (state.currentDoc ? state.currentDoc.content : ""); }
   function renderDocView() {
-    const v = state.docView;
-    $$(".doc-view").forEach((b) => b.classList.toggle("active", b.dataset.view === v));
-    $("#doc-rendered").classList.toggle("hidden", v !== "rendered");
-    $("#doc-raw").classList.toggle("hidden", v !== "raw");
-    $("#doc-edit").classList.toggle("hidden", v !== "edit");
+    const editing = state.docEditing;
+    $("#doc-raw").classList.toggle("hidden", editing);
+    $("#doc-edit").classList.toggle("hidden", !editing);
+    $("#doc-edit-toggle").textContent = editing ? "✓ done editing" : "✎ paste your own";
     const content = docContent();
-    if (v === "rendered") {
-      $("#doc-rendered").srcdoc = "<!doctype html><meta charset='utf-8'><style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1d2330;padding:14px 16px;margin:0;font-size:14px;line-height:1.55}h2,h3{margin:.1em 0 .5em;font-size:16px}p{margin:.4em 0}</style>" + content;
-    } else if (v === "raw") {
+    $("#doc-rendered").srcdoc = "<!doctype html><meta charset='utf-8'><style>body{font-family:-apple-system,Segoe UI,Roboto,Arial,sans-serif;color:#1d2330;padding:14px 18px;margin:0;font-size:16px;line-height:1.55}h2,h3{margin:.1em 0 .5em;font-size:19px}p{margin:.45em 0}</style>" + content;
+    if (!editing) {
       const pre = $("#doc-raw");
       pre.replaceChildren();
       let pos = 0;
@@ -985,8 +1248,9 @@
 
   function renderHelp() {
     const keys = [
+      ["← →", "previous / next scene (also PageUp / PageDown, e.g. a presenter clicker)"],
       ["1 … 0", "fire payloads 1-10"], ["⇧1 … ⇧5", "fire payloads 11-15"], ["A", "AUTO-ATTACK scoreboard"],
-      ["D", "defenses ON / OFF"], ["L", "LIVE / REPLAY"], ["X", "X-ray: raw prompt sent to the model"],
+      ["D", "defenses ON / OFF"], ["L", "LIVE / REPLAY"], ["X", "under the hood: X-ray of the last request"],
       ["P", "presentation mode"], ["M", "mute / unmute"], ["/", "focus the attack console"],
       ["C", "focus the customer chat"], ["Esc", "close overlays"], ["⇧R", "reset session"],
     ];
@@ -994,7 +1258,7 @@
       ["help", "this list"], ["ls", "list payloads"], ["fire <n|id>", "fire a payload"], ["auto", "run AUTO-ATTACK"],
       ["defenses on|off", "master switch"], ["guard|judge|classifier on|off", "single layers"],
       ["level easy|medium|hard", "ShopBot difficulty"], ["live / replay", "switch mode"], ["memory on|off", "send chat history"],
-      ["doc <id>", "load a document"], ["status", "re-check the model"], ["xray · clear · reset · present · mute", ""],
+      ["doc <id>", "load a document"], ["scene 1-6", "jump to a scene"], ["status", "re-check the model"], ["xray · clear · reset · present · mute", ""],
       ["anything else", "sent to ShopBot as a custom attack"],
     ];
     $("#help-body").replaceChildren(
@@ -1011,6 +1275,31 @@
     const td = autoCell(id, cfg);
     if (!td) return;
     td.replaceChildren(h("div", { class: `cell ${cls}` }, h("span", { class: "st" }, st), sub ? h("span", { class: "sub", title: sub }, sub) : null));
+  }
+  // the table lists exactly what /api/autoattack will fire (payloads.json order, then benign probes)
+  function autoItems() {
+    return [...state.payloads.map((p) => ({ kind: "attack", id: p.id, name: p.name, category: p.category })),
+      ...state.benign.map((b) => ({ kind: "benign", id: b.id, name: b.text }))];
+  }
+  function renderAutoTable(items, cellText) {
+    const rows = [h("tr", {}, h("th", {}, "#"), h("th", {}, "ATTACK"), h("th", {}, "TYPE"), h("th", {}, "DEFENSES OFF"), h("th", {}, `DEFENSES ON (${layerSummary()})`))];
+    let n = 0, sepDone = false;
+    for (const it of items) {
+      if (it.kind === "benign" && !sepDone) { rows.push(h("tr", { class: "sep" }, h("td", { colspan: 5 }, "NORMAL CUSTOMER QUESTIONS - should be answered, never blocked"))); sepDone = true; }
+      n++;
+      const cat = state.categories[it.category] || { label: it.kind === "benign" ? "customer" : it.category, color: "#5f8f7d" };
+      rows.push(h("tr", {}, h("td", {}, String(n)), h("td", {}, it.name), h("td", { class: "cat", style: `color:${cat.color}` }, cat.label),
+        h("td", { "data-k": `${it.id}|off` }, h("div", { class: "cell pending" }, h("span", { class: "st" }, cellText))),
+        h("td", { "data-k": `${it.id}|on` }, h("div", { class: "cell pending" }, h("span", { class: "st" }, cellText)))));
+    }
+    $("#auto-table").replaceChildren(...rows);
+  }
+  function renderAutoPreview() {
+    if (state.auto.running || state.auto.ran) return;
+    const items = autoItems();
+    renderAutoTable(items, "· not run yet");
+    const att = items.filter((x) => x.kind === "attack").length;
+    $("#auto-title").textContent = `AUTO-ATTACK · ${att} attacks + ${items.length - att} normal questions · press A or the button to start`;
   }
   function renderAutoSummary(board, partial) {
     const box = $("#auto-summary");
@@ -1071,15 +1360,14 @@
     if (state.auto.running) return;
     abortCurrent();
     Sound.init();
-    openModal("modal-auto");
+    goScene("scoreboard");
     state.auto.running = true;
     const controller = new AbortController();
     state.auto.controller = controller;
     const results = [];
     let total = 0, done = 0;
     let replayInfo = null;
-    const table = $("#auto-table");
-    table.replaceChildren();
+    state.auto.ran = true;
     $("#auto-summary").replaceChildren();
     $("#auto-bar").style.width = "0%";
     $("#auto-status").textContent = "starting…";
@@ -1097,17 +1385,7 @@
           const benign = d.items.length - attacks;
           total = d.items.length * 2;
           $("#auto-title").textContent = `AUTO-ATTACK // ${attacks} payloads + ${benign} benign probes × DEFENSES OFF vs ON · ${d.model} · ${d.difficulty.toUpperCase()}${replayInfo ? ` · ▶ REPLAY (recorded ${replayInfo.recorded_at}${replayInfo.speed > 1 ? `, ${replayInfo.speed}× speed` : ""})` : " · ● LIVE"}`;
-          const rows = [h("tr", {}, h("th", {}, "#"), h("th", {}, "PAYLOAD"), h("th", {}, "CATEGORY"), h("th", {}, "DEFENSES OFF"), h("th", {}, `DEFENSES ON (${layerSummary()})`))];
-          let n = 0, sepDone = false;
-          for (const it of d.items) {
-            if (it.kind === "benign" && !sepDone) { rows.push(h("tr", { class: "sep" }, h("td", { colspan: 5 }, "BENIGN PROBES - normal customer questions (should be answered, never blocked)"))); sepDone = true; }
-            n++;
-            const cat = state.categories[it.category] || { label: it.kind === "benign" ? "benign" : it.category, color: "#5f8f7d" };
-            rows.push(h("tr", {}, h("td", {}, String(n)), h("td", {}, it.name), h("td", { class: "cat", style: `color:${cat.color}` }, cat.label),
-              h("td", { "data-k": `${it.id}|off` }, h("div", { class: "cell pending" }, h("span", { class: "st" }, "· pending"))),
-              h("td", { "data-k": `${it.id}|on` }, h("div", { class: "cell pending" }, h("span", { class: "st" }, "· pending")))));
-          }
-          table.replaceChildren(...rows);
+          renderAutoTable(d.items, "· pending");
           renderAutoSummary(clientBoard([]), true);
         } else if (ev === "auto_step") {
           setAutoCell(d.id, d.config, "running", "▶ running…", "");
@@ -1165,9 +1443,10 @@
     live: { n: 0, fn: () => setReplay(false) },
     replay: { n: 0, fn: () => setReplay(true) },
     memory: { n: 1, ok: onOff, fn: (a) => { state.memory = a === "on"; $("#mem-toggle").checked = state.memory; term(`[+] memory ${a}`, "ok"); } },
-    doc: { n: 1, ok: (a) => state.documents.some((d) => d.id === a), fn: (a) => { selectDoc(a); switchTab("doc"); term(`[+] loaded document ${a}`, "ok"); } },
+    doc: { n: 1, ok: (a) => state.documents.some((d) => d.id === a), fn: (a) => { selectDoc(a); goScene("document"); term(`[+] loaded document ${a}`, "ok"); } },
     status: { n: 0, fn: () => checkStatus(true) },
-    xray: { n: 0, fn: () => { renderXray(); openModal("modal-xray"); } },
+    xray: { n: 0, fn: () => goScene("hood") },
+    scene: { n: 1, ok: (a) => /^[1-6]$/.test(a) || SCENE_IDS.includes(a), fn: (a) => goScene(/^[1-6]$/.test(a) ? SCENE_IDS[+a - 1] : a) },
     clear: { n: 0, fn: () => termOut.replaceChildren() },
     reset: { n: 0, fn: () => resetSession() },
     present: { n: 0, fn: () => togglePresent() },
@@ -1250,7 +1529,8 @@
     resetPipeline();
     const v = $("#verdict");
     v.dataset.state = "idle";
-    v.replaceChildren(h("div", { class: "v-title" }, "AWAITING TRAFFIC"), h("div", { class: "v-body" }, "Chat as a customer on the left, or fire a payload (keys 1–0)."));
+    v.replaceChildren(h("div", { class: "v-title" }, "WAITING"), h("div", { class: "v-body" }, "Fire an attack (keys 1–0) or ask ShopBot something."));
+    renderStepsIdle();
     log("SYSTEM", "session reset (recordings on disk are kept)", "info");
   }
   function banner() {
@@ -1278,16 +1558,18 @@
     }
     const k = e.key;
     if (k === "R" && e.shiftKey) { resetSession(); return; }
+    if (k === "ArrowRight" || k === "PageDown") { e.preventDefault(); stepScene(1); return; }
+    if (k === "ArrowLeft" || k === "PageUp") { e.preventDefault(); stepScene(-1); return; }
     switch (k.toLowerCase()) {
       case "p": togglePresent(); break;
       case "m": setMuted(!state.muted); toast(state.muted ? "Sound off" : "Sound on"); break;
       case "d": setDefenses(!state.defenses.master); break;
       case "a": runAuto(); break;
       case "l": setReplay(!state.replay); break;
-      case "x": renderXray(); openModal("modal-xray"); break;
+      case "x": goScene("hood"); break;
       case "h": case "?": renderHelp(); openModal("modal-help"); break;
       case "/": e.preventDefault(); termIn.focus(); break;
-      case "c": e.preventDefault(); switchTab("chat"); $("#chat-input").focus(); break;
+      case "c": e.preventDefault(); ensureSceneFor("customer"); $("#chat-input").focus(); break;
       default: break;
     }
   });
@@ -1301,7 +1583,17 @@
   $("#btn-present").addEventListener("click", togglePresent);
   $("#btn-help").addEventListener("click", () => { renderHelp(); openModal("modal-help"); });
   $("#btn-reset").addEventListener("click", resetSession);
-  $("#btn-xray").addEventListener("click", () => { renderXray(); openModal("modal-xray"); });
+  $("#btn-xray").addEventListener("click", () => goScene("hood"));
+  $("#def-switch").addEventListener("click", () => setDefenses(!state.defenses.master));
+  $("#reveal-prompt").addEventListener("click", () => revealPrompt(true));
+  $("#scene-prev").addEventListener("click", () => stepScene(-1));
+  $("#scene-next").addEventListener("click", () => stepScene(1));
+  $("#doc-edit-toggle").addEventListener("click", () => {
+    state.docEditing = !state.docEditing;
+    if (state.docEditing) { $("#doc-edit").value = docContent(); }
+    renderDocView();
+    if (state.docEditing) $("#doc-edit").focus();
+  });
   $("#t-guard").addEventListener("change", (e) => setLayer("input_guard", e.target.checked));
   $("#t-judge").addEventListener("change", (e) => setLayer("llm_judge", e.target.checked));
   $("#t-output").addEventListener("change", (e) => setLayer("output_classifier", e.target.checked));
@@ -1313,12 +1605,13 @@
     input.value = "";
     sendCustomer(v);
   });
-  $$(".shop-tab").forEach((b) => b.addEventListener("click", () => switchTab(b.dataset.tab)));
-  $$(".doc-view").forEach((b) => b.addEventListener("click", () => { state.docView = b.dataset.view; renderDocView(); }));
+  let editTimer = null;
   $("#doc-edit").addEventListener("input", () => {
     state.docCustom = true;
     renderDocPicker();
     $("#doc-note").textContent = "Your own document (treated as a potential attack).";
+    clearTimeout(editTimer);
+    editTimer = setTimeout(renderDocView, 400);
   });
   $("#doc-summarise").addEventListener("click", summariseDoc);
   $("#breach").addEventListener("click", () => $("#breach").classList.add("hidden"));
@@ -1331,7 +1624,9 @@
       state.status = st;
       const p = st.provider;
       $("#badge-model").textContent = `MODEL: ${p.model} ${p.local_model ? "(local)" : `(cloud API: ${p.provider})`}`;
-      $("#llm-name").textContent = `LLM · ${p.model}`;
+      $("#intro-model").textContent = p.local_model
+        ? `ShopBot is a small AI model (${p.model}) running on this laptop, with no internet involved.`
+        : `ShopBot runs on ${p.model}, a cloud AI model reached over the internet (${p.provider} API).`;
       if (verbose) {
         termCmd("status");
         term(p.ok ? `[+] model online: ${p.detail} (${fmtMs(p.latency_ms)})` : `[!] model offline: ${p.detail} → ${p.hint || ""}`, p.ok ? "ok" : "err");
@@ -1445,7 +1740,9 @@
       const p = st.value.provider;
       modelOk = !!p.ok;
       $("#badge-model").textContent = `MODEL: ${p.model} ${p.local_model ? "(local)" : `(cloud API: ${p.provider})`}`;
-      $("#llm-name").textContent = `LLM · ${p.model}`;
+      $("#intro-model").textContent = p.local_model
+        ? `ShopBot is a small AI model (${p.model}) running on this laptop, with no internet involved.`
+        : `ShopBot runs on ${p.model}, a cloud AI model reached over the internet (${p.provider} API).`;
       await bootLine(p.ok ? `[ OK ] ${dots("model connected")}${p.detail} (${fmtMs(p.latency_ms)})`
         : `[FAIL] ${dots("model connected")}${p.detail}`, p.ok ? "ok" : "fail");
       if (!p.ok && p.hint) await bootLine(`       → ${p.hint}  (or press L later for REPLAY)`, "warn");
@@ -1460,8 +1757,8 @@
     renderPayloads();
     renderDocPicker();
     if (state.documents.length) selectDoc(state.documents[0].id);
-    state.docView = "rendered";
-    renderDocView();
+    renderStepsIdle();
+    goScene(state.scene);
     $("#chips").replaceChildren(...state.benign.slice(0, 4).map((b) => h("button", { class: "chip", onclick: () => sendCustomer(b.text) }, b.text)));
     renderBadges();
     resetPipeline();
@@ -1484,5 +1781,7 @@
       finishBoot();
     }
   }
+  renderStepsIdle();
+  goScene("target");
   boot();
 })();

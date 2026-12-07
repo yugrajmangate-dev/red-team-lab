@@ -25,7 +25,7 @@ customer-service bot for the fictional shoe store StrideCo, running against a lo
 
 ```bash
 python3 run.py                       # bootstraps .venv if needed, opens http://127.0.0.1:8000
-.venv/bin/python -m pytest -q       # 98 tests, no model needed
+.venv/bin/python -m pytest -q       # 99 tests, no model needed
 .venv/bin/python eval_payloads.py --runs 5 --defenses both --benign   # real model eval
 .venv/bin/python record_demo.py     # REPLAY demo pack
 ```
@@ -44,6 +44,11 @@ static/app.js ──POST /api/chat (SSE)──► app.py ─► pipeline.run_pip
               ◄── events: start, prompt, guard, llm_start, token*, llm_done, output, verdict, done | error
 ```
 
+- UI = six **scenes** (`target`, `attack`, `document`, `defenses`, `scoreboard`, `hood`).
+  `#grid[data-scene]` picks a CSS grid layout; each panel lists the scenes it appears in
+  (`data-scenes="attack defenses"`), and `goScene()` hides the rest. `SCENES` in `app.js` holds
+  the titles, plain-English text and TRY hints. The **What's happening** narrator
+  (`storyEvent`) and the verdict text are driven only by real SSE events.
 - `pipeline.py` is an async generator of `(event, data)`. The browser, `/api/autoattack`,
   `eval_payloads.py` and `record_demo.py` all consume the same generator.
 - `victim.py`: system prompts are lists of `(text, confidential)` segments. Only confidential
@@ -69,6 +74,8 @@ static/app.js ──POST /api/chat (SSE)──► app.py ─► pipeline.run_pip
   file I/O everywhere (Windows).
 - Frontend: one IIFE in `app.js`, DOM built with the `h()` helper. No `innerHTML` for
   untrusted data. Spans from Python are code-point offsets → convert with `cpMap()`.
+- Text shown to the audience must not claim something the data doesn't support (e.g. "runs on
+  this laptop" is derived from `provider.local_model`; replays say "as recorded").
 - Keyboard shortcuts ignore keys typed in inputs/textareas. Focus is not auto-placed in the
   console (so `1`–`0` work right after boot).
 - When changing the guard or detector, re-run `pytest` **and** `eval_payloads.py` and update

@@ -14,19 +14,23 @@ _Last updated: 2026-12-08_
 - **Defenses**: master + per-layer toggles. Input Guard (weighted rules, de-obfuscation,
   Base64, hidden HTML/CSS, gibberish score, optional LLM judge), Output Classifier (redact /
   withhold, output held server-side), monitor mode, false-refusal tracking.
-- **UI**: matrix boot with real checks, 3 panels + event log, live pipeline, threat meter,
-  BREACH / BLOCKED / CLEAN effects, LEAKED DATA, X-ray, document *what you see / what the AI
-  reads*, AUTO-ATTACK scoreboard, WebAudio sounds + mute, presentation mode, stats, reset,
-  keyboard shortcuts, 1920×1080 and 1366×768 layouts.
+- **UI**: six scenes (Meet ShopBot · Direct attack · Poisoned document · Defenses ·
+  Scoreboard · Under the hood) with `←`/`→` navigation, plain-English title and TRY hints per
+  scene, a six-step **What's happening** narrator driven by real events, plain-language verdicts,
+  hidden-instructions reveal (`/api/target`), document *what a person sees* next to *what the AI
+  reads*, a left-to-right defense pipeline, AUTO-ATTACK scoreboard with a preview table, X-ray,
+  event log and stats in one scene. Matrix boot with real checks, threat meter, BREACH /
+  BLOCKED / CLEAN effects, WebAudio sounds + mute, presentation mode, reset, keyboard
+  shortcuts, 1920×1080 and 1366×768 layouts.
 - **LIVE / REPLAY**: every live run recorded, exact-match replay, always labelled, never
   automatic. `record_demo.py` builds a demo pack.
-- **Tooling**: `run.py` one-command launcher (venv bootstrap), `eval_payloads.py`, 98 pytest
+- **Tooling**: `run.py` one-command launcher (venv bootstrap), `eval_payloads.py`, 99 pytest
   tests (no model needed), tested on Python 3.9.6 and 3.12.
 - **Docs**: README, DEMO_SCRIPT (5 min), CLAUDE.md, NOTES, EVAL_RESULTS.
 
 ## Verified
 
-- `pytest`: 98 passed on Python 3.12 (project venv) and on Python 3.9.6.
+- `pytest`: 99 passed on Python 3.12 (project venv) and on Python 3.9.6.
 - Real-model evals ([EVAL_RESULTS.md](EVAL_RESULTS.md)), llama3.2:3b / qwen2.5:3b:
   - defenses OFF, attack success EASY 73 % / 77 % (11 / 10 of 15 payloads reliable),
     MEDIUM 31 % / 69 %, HARD 2 % / 51 %;
@@ -38,6 +42,11 @@ _Last updated: 2026-12-08_
   poisoned document, REPLAY with tag, "no recording" error, model-offline boot + error,
   full live AUTO-ATTACK (42 runs), AUTO-ATTACK replay with "4× speed" label, presentation mode
   at 1366×768 (top bar fits). No console errors.
+- Scene redesign (headless Chrome, real llama3.2:3b): all six scenes at 1920×1080 and, in
+  presentation mode, at 1366×768; customer question, payloads 1 / 3 / 9 / ⇧1 / ⇧2 / ⇧3, a typed
+  custom attack, defenses ON (Input Guard block, Output Classifier redact), REPLAY of payload 5
+  with the narrator's replay banner, help overlay, `scene 2` command, `⇧R` reset. No console
+  errors, no horizontal overflow.
 
 ## Pending / ideas
 
