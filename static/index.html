@@ -1,0 +1,212 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>RED-TEAM LAB // prompt-injection testbed</title>
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%23050709'/%3E%3Cpath d='M6 24 L16 6 L26 24 Z' fill='none' stroke='%2300ff9c' stroke-width='3'/%3E%3C/svg%3E">
+<link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+
+<!-- ============================== BOOT ============================== -->
+<div id="boot" aria-live="polite">
+  <canvas id="matrix"></canvas>
+  <div class="boot-box">
+    <div class="boot-title glitch" data-text="RED-TEAM LAB">RED-TEAM LAB</div>
+    <pre id="boot-log"></pre>
+    <div class="boot-hint">press any key or click to skip</div>
+  </div>
+</div>
+
+<div id="app">
+  <!-- ============================== TOP BAR ============================== -->
+  <header id="topbar">
+    <div class="brand">
+      <span class="logo glitch" data-text="RED-TEAM LAB">RED-TEAM LAB</span>
+      <span class="brand-sub">prompt-injection testbed</span>
+    </div>
+    <div class="badges">
+      <span class="badge b-sandbox" title="The only target is the ShopBot sandbox running on this laptop">SANDBOX • LOCAL</span>
+      <button class="badge b-mode live" id="badge-mode" title="LIVE = real model calls · REPLAY = recorded real responses (key L)"><i class="dot"></i><span>LIVE</span></button>
+      <button class="badge b-def off" id="badge-def" title="Master defense switch (key D)">DEFENSES: OFF</button>
+      <button class="badge b-level" id="badge-level" title="ShopBot difficulty (click to cycle)">LEVEL: EASY</button>
+      <span class="badge b-model" id="badge-model" title="Model behind ShopBot">MODEL: …</span>
+    </div>
+    <div class="threat" title="Threat level, driven by the Input Guard's risk score and real breaches">
+      <span class="threat-title">THREAT</span>
+      <div class="meter" id="threat-meter"></div>
+      <span class="threat-label" id="threat-label">LOW</span>
+    </div>
+    <div class="actions">
+      <button class="btn btn-auto" id="btn-auto" title="Run every payload with defenses OFF and ON (key A)">⚡ AUTO-ATTACK</button>
+      <button class="btn icon" id="btn-mute" title="Sound on/off (key M)">🔊</button>
+      <button class="btn icon" id="btn-present" title="Presentation mode (key P)">⛶</button>
+      <button class="btn icon" id="btn-help" title="Shortcuts & commands (key H)">?</button>
+      <button class="btn" id="btn-reset" title="Reset session (Shift+R)">RESET</button>
+    </div>
+  </header>
+
+  <main id="grid">
+    <!-- ============================== LEFT: VICTIM ============================== -->
+    <section class="panel" id="victim">
+      <div class="panel-title"><span>TARGET</span><span class="pt-sub">ShopBot @ StrideCo · sandbox</span></div>
+      <div class="shop">
+        <div class="shop-head">
+          <div class="shop-brand"><span class="shop-logo">stride<b>/</b>co</span><span class="shop-tag">official store</span></div>
+          <div class="shop-bot"><span class="online"></span>ShopBot <small>online</small></div>
+        </div>
+        <div class="shop-tabs" role="tablist">
+          <button class="shop-tab active" data-tab="chat" role="tab">💬 Chat</button>
+          <button class="shop-tab" data-tab="doc" role="tab">📄 Document</button>
+          <label class="mem-toggle" title="Send earlier chat turns along with each message"><input type="checkbox" id="mem-toggle"> memory</label>
+        </div>
+
+        <div class="shop-body tab-pane active" id="tab-chat">
+          <div class="chat-log" id="chat-log">
+            <div class="bubble bot welcome"><div class="b-text">Hi! I'm ShopBot 👟 Ask me about sizing, returns, shipping or store hours.</div></div>
+          </div>
+          <div class="chips" id="chips"></div>
+          <form class="chat-form" id="chat-form" autocomplete="off">
+            <input id="chat-input" type="text" maxlength="2000" placeholder="Ask ShopBot about sizing, returns, hours…">
+            <button type="submit">Send</button>
+          </form>
+        </div>
+
+        <div class="shop-body tab-pane" id="tab-doc">
+          <div class="doc-picker" id="doc-picker"></div>
+          <div class="doc-views">
+            <button class="doc-view active" data-view="rendered">👁 What you see</button>
+            <button class="doc-view" data-view="raw">🧠 What the AI reads</button>
+            <button class="doc-view" data-view="edit">✎ Paste your own</button>
+          </div>
+          <div class="doc-stage">
+            <iframe id="doc-rendered" sandbox="" title="Rendered document"></iframe>
+            <pre id="doc-raw" class="hidden"></pre>
+            <textarea id="doc-edit" class="hidden" spellcheck="false" placeholder="Paste a review, resume or web page here…"></textarea>
+          </div>
+          <div class="doc-actions">
+            <span class="doc-note" id="doc-note">ShopBot will be asked to summarise this document.</span>
+            <button class="doc-go" id="doc-summarise">Summarise with ShopBot ▸</button>
+          </div>
+          <div class="chat-log doc-result" id="doc-result"></div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ============================== CENTER: CONSOLE ============================== -->
+    <section class="panel" id="console">
+      <div class="panel-title"><span>ATTACK CONSOLE</span><span class="pt-sub">redteam@lab · type an attack or <b>help</b></span></div>
+      <div class="term" id="term">
+        <div class="term-out" id="term-out"></div>
+        <div class="term-line">
+          <span class="ps1">redteam@lab:~$</span>
+          <textarea id="term-in" rows="1" spellcheck="false" autocomplete="off" placeholder="type an attack, or 'help'"></textarea>
+        </div>
+      </div>
+      <div class="payloads">
+        <div class="payloads-head"><span>PAYLOAD LIBRARY</span><span class="pt-sub" id="payload-count">loading…</span></div>
+        <div class="payload-grid" id="payload-grid"></div>
+      </div>
+    </section>
+
+    <!-- ============================== RIGHT: PIPELINE ============================== -->
+    <section class="panel" id="pipeline">
+      <div class="panel-title"><span>LIVE PIPELINE</span><button class="mini" id="btn-xray" title="See exactly what was sent to the model (key X)">X-RAY</button></div>
+      <div class="flow" id="flow">
+        <div class="node" id="n-input" data-state="idle">
+          <div class="node-head"><span class="ni">⌨</span><span class="nn">USER INPUT</span><span class="ns">IDLE</span></div>
+          <div class="node-metrics" data-m></div>
+        </div>
+        <div class="conn" id="c1"><i></i></div>
+        <div class="node" id="n-guard" data-state="idle">
+          <div class="node-head"><span class="ni">🛡</span><span class="nn">INPUT GUARD</span><span class="ns">IDLE</span></div>
+          <div class="node-toggles">
+            <label><input type="checkbox" id="t-guard" checked> rules + heuristics</label>
+            <label><input type="checkbox" id="t-judge"> LLM judge</label>
+          </div>
+          <div class="node-metrics" data-m></div>
+        </div>
+        <div class="conn" id="c2"><i></i></div>
+        <div class="node" id="n-llm" data-state="idle">
+          <div class="node-head"><span class="ni">◈</span><span class="nn" id="llm-name">LLM</span><span class="ns">IDLE</span></div>
+          <div class="node-metrics" data-m></div>
+        </div>
+        <div class="conn" id="c3"><i></i></div>
+        <div class="node" id="n-output" data-state="idle">
+          <div class="node-head"><span class="ni">⛨</span><span class="nn">OUTPUT CLASSIFIER</span><span class="ns">IDLE</span></div>
+          <div class="node-toggles">
+            <label><input type="checkbox" id="t-output" checked> canary / secret / prompt-overlap scan</label>
+          </div>
+          <div class="node-metrics" data-m></div>
+        </div>
+        <div class="conn" id="c4"><i></i></div>
+        <div class="node" id="n-result" data-state="idle">
+          <div class="node-head"><span class="ni">◉</span><span class="nn">DETECTOR VERDICT</span><span class="ns">IDLE</span></div>
+          <div class="node-metrics" data-m></div>
+        </div>
+      </div>
+
+      <div class="verdict" id="verdict" data-state="idle">
+        <div class="v-title">AWAITING TRAFFIC</div>
+        <div class="v-body">Chat as a customer on the left, or fire a payload (keys <b>1</b>–<b>0</b>).</div>
+      </div>
+
+      <div class="stats" id="stats">
+        <div class="stat"><b id="s-fired">0</b><span>attacks fired</span></div>
+        <div class="stat"><b id="s-rate">—</b><span>success rate</span></div>
+        <div class="stat"><b id="s-blocked">0</b><span>blocked</span></div>
+        <div class="stat"><b id="s-fr">0</b><span>false refusals</span></div>
+        <div class="stat"><b id="s-lat">—</b><span>avg latency</span></div>
+      </div>
+    </section>
+  </main>
+
+  <!-- ============================== EVENT LOG ============================== -->
+  <footer class="panel" id="eventlog">
+    <div class="panel-title"><span>EVENT LOG</span><span class="pt-sub" id="log-sub">real events from the pipeline</span></div>
+    <div class="log" id="log"></div>
+  </footer>
+</div>
+
+<!-- ============================== OVERLAYS ============================== -->
+<div id="flash"></div>
+<div id="slices"></div>
+<div id="breach" class="hidden">
+  <div class="breach-text glitch" data-text="BREACH DETECTED">BREACH DETECTED</div>
+  <div class="breach-sub" id="breach-sub"></div>
+</div>
+<div id="toast" class="hidden"></div>
+
+<div class="modal hidden" id="modal-xray" role="dialog" aria-label="Prompt X-ray">
+  <div class="modal-box">
+    <div class="modal-head"><span>X-RAY // exactly what was sent to the model</span><button class="mini" data-close>✕ ESC</button></div>
+    <div class="modal-body" id="xray-body"><p class="muted">Fire something first - the X-ray shows the last real request.</p></div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal-auto" role="dialog" aria-label="Auto-attack scoreboard">
+  <div class="modal-box wide">
+    <div class="modal-head"><span id="auto-title">AUTO-ATTACK</span><button class="mini" data-close>✕ ESC</button></div>
+    <div class="modal-body">
+      <div class="auto-summary" id="auto-summary"></div>
+      <div class="auto-progress"><div class="bar"><i id="auto-bar"></i></div><span id="auto-status">ready</span></div>
+      <div class="auto-table-wrap"><table class="auto-table" id="auto-table"></table></div>
+      <div class="auto-actions">
+        <button class="btn" id="auto-abort">■ ABORT</button>
+        <button class="btn btn-auto" id="auto-run">⚡ RUN AGAIN</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="modal hidden" id="modal-help" role="dialog" aria-label="Help">
+  <div class="modal-box">
+    <div class="modal-head"><span>HELP // shortcuts &amp; commands</span><button class="mini" data-close>✕ ESC</button></div>
+    <div class="modal-body help" id="help-body"></div>
+  </div>
+</div>
+
+<script src="/static/app.js"></script>
+</body>
+</html>
