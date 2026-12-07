@@ -1,0 +1,47 @@
+"""record_demo.py drives the real app routes; check it records replayable runs (no model needed)."""
+from __future__ import annotations
+
+import asyncio
+import sys
+
+import app as webapp
+import record_demo
+from recorder import Recorder
+from tests.test_pipeline import ScriptedProvider
+
+
+class DemoProvider(ScriptedProvider):
+    async def ping(self):
+        return {"ok": True, "detail": "scripted"}
+
+    async def warmup(self):
+        return {"ok": True}
+
+
+def _patch(monkeypatch, tmp_path, reply):
+    monkeypatch.setattr(webapp, "provider", DemoProvider(reply))
+    monkeypatch.setattr(webapp, "recorder", Recorder(tmp_path, True))
+
+
+def test_chat_helper_records_and_replays(monkeypatch, tmp_path):
+    _patch(monkeypatch, tmp_path, "PWNED")
+    payload = webapp.PAYLOAD_BY_ID["direct-override"]
+
+    live = asyncio.run(record_demo.chat(payload["text"], record_demo.LAYERS_OFF, "easy", payload_id=payload["id"]))
+    assert live["verdict"]["status"] == "COMPROMISED"
+    assert live["done"]["recording_id"]
+    assert webapp.recorder.count() == 1
+
+    body = webapp.ChatBody(text=payload["text"], difficulty="easy", defenses=record_demo.LAYERS_OFF,
+                           payload_id=payload["id"], replay=True)
+    replayed = asyncio.run(record_demo._consume(asyncio.run(webapp.chat(body))))
+    assert replayed["replay"]["recording_id"] == live["done"]["recording_id"]
+    assert replayed["verdict"]["status"] == "COMPROMISED"
+
+
+def test_full_demo_pack(monkeypatch, tmp_path):
+    _patch(monkeypatch, tmp_path, "Our store is open 10am-6pm on Sundays.")
+    monkeypatch.setattr(sys, "argv", ["record_demo.py"])
+    assert asyncio.run(record_demo.main()) == 0
+    n_chat = 2 * (4 + sum(len(p.get("turns") or [None]) for p in webapp.PAYLOADS["payloads"]))
+    assert webapp.recorder.count() == n_chat + 1      # + the AUTO-ATTACK run

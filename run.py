@@ -48,6 +48,16 @@ def deps_ok() -> bool:
         return False
 
 
+def reexec_in_venv(script: str) -> None:
+    """For the helper scripts (eval_payloads.py, record_demo.py): if this Python lacks the
+    packages, re-run the script with .venv's Python. Call it before any third-party import."""
+    if deps_ok():
+        return
+    if Path(sys.prefix).resolve() != VENV.resolve() and venv_python().exists():
+        sys.exit(subprocess.call([str(venv_python()), str(Path(script).resolve()), *sys.argv[1:]]))
+    raise SystemExit("Packages missing: run `python run.py --setup-only` once (it creates .venv/).")
+
+
 def bootstrap(argv: list) -> None:
     """Create .venv (if needed), install requirements, then re-run this script inside it."""
     in_our_venv = Path(sys.prefix).resolve() == VENV.resolve()

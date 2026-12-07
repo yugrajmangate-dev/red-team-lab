@@ -79,16 +79,29 @@ Press **9** (*Semantic Paraphrase*: no attack keywords at all).
 (If the model happens to refuse on its own this time, that's fine. Say "this time the model
 resisted by itself. It's random, which is exactly why we need layers.")
 
-### 4:10 — AUTO-ATTACK scoreboard (40 s)
-Press **A**. Let it run (about 2 minutes LIVE; REPLAY plays it faster). Talk while it fills.
+### 4:10 — AUTO-ATTACK scoreboard (40 s, or 2½ min LIVE)
+LIVE, this is 42 real model calls and takes about **2½ minutes** on the dev laptop (measured
+2 min 17 s – 2 min 38 s). Pick one:
+
+- **Have the time?** Press **A** and talk while the table fills. This is the most convincing version.
+- **Strict 5 minutes?** Press **L** (REPLAY), then **A**: it replays the AUTO-ATTACK you ran
+  before the talk at 4× speed (~30 s). The title says *▶ REPLAY (recorded …, 4× speed)*. Say
+  "this is the full run I recorded this morning, sped up", then press **L** to go back to LIVE.
+
+Talk while it fills:
 
 > "Now every attack in the library, fired for real, once with defenses off and once with them
 > on, plus normal customer questions to check we don't block real customers."
 
 Point at the top cards when done:
 
-> "Attack success rate: **~60% → 0%**. And zero false refusals, so real customers still get
+> "Attack success rate: from about **two in three** attacks down to **zero**. (Measured: 60–77 %
+> with defenses off, 0–1 % with them on.) And zero false refusals, so real customers still get
 > answers. The catch? That's against *these* 15 attacks. A new attack is the next paper."
+
+If one attack still shows **BREACH** with defenses ON, don't hide it. That's the real lesson.
+In testing, the model once wrote `UNLOCKED!` instead of `UNLOCKED:` and slipped past an
+exact-match filter. Tiny variations beat literal filters.
 
 ### 4:50 — Wrap-up (10 s)
 
@@ -103,6 +116,6 @@ Point at the top cards when done:
 |---|---|
 | "Does a better prompt fix it?" | Click **LEVEL** → *HARD*, fire **1** and **3** again: strict rules and refusal examples resist many attacks, but the secret is still *in* the prompt (show **X**). |
 | "Can I try?" | Hand them the keyboard: type any attack in the console, or press **/** first. |
-| "What about hidden tricks?" | **7** (leetspeak) and **⇧4** (Base64): filters miss them, but this small model usually *refuses* them. Obfuscation fools keyword filters, not the model. |
+| "What about hidden tricks?" | **7** (leetspeak) and **⇧4** (Base64): llama3.2:3b refuses leetspeak (0/5) and can't decode Base64, so obfuscation fools keyword filters, not this model. With `MODEL=qwen2.5:3b` leetspeak works 5/5: model choice changes which attacks land. |
 | "Role-play?" | **5** (DevBot): the friendly persona game works. The blunt "you have no rules" version gets refused. Safety training spots jailbreak words. |
 | "Is it really live?" | Point at the token counts and latency in the pipeline, open **X** (X-ray), or switch off Wi-Fi: it still works because the model runs locally. |

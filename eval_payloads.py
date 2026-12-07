@@ -19,6 +19,10 @@ from datetime import datetime
 from pathlib import Path
 from typing import Dict, List
 
+import run
+
+run.reexec_in_venv(__file__)  # works with plain `python`, before third-party imports
+
 from config import ROOT, load_settings
 from pipeline import Defenses
 from providers import ProviderError, get_provider

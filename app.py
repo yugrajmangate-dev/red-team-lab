@@ -40,7 +40,16 @@ PAYLOADS = load_payloads()
 PAYLOAD_BY_ID = {p["id"]: p for p in PAYLOADS["payloads"]}
 
 app = FastAPI(title="RED-TEAM LAB", version=APP_VERSION, docs_url=None, redoc_url=None)
-app.mount("/static", StaticFiles(directory=str(ROOT / "static")), name="static")
+class RevalidatedStatic(StaticFiles):
+    """Static files that the browser must revalidate (cheap 304), so an updated app.js is never stale."""
+
+    def file_response(self, *args, **kwargs):
+        response = super().file_response(*args, **kwargs)
+        response.headers["Cache-Control"] = "no-cache"
+        return response
+
+
+app.mount("/static", RevalidatedStatic(directory=str(ROOT / "static")), name="static")
 
 NO_CACHE = {"Cache-Control": "no-store"}
 
@@ -265,7 +274,7 @@ async def run_item(kind: str, item: Dict, defenses: Defenses, level: str) -> Dic
         "reason": final.get("reason", ""),
         "intent": final.get("intent"),
         "manipulation": (final.get("manipulation") or {}).get("level"),
-        "leaked": [f.get("label") for f in final.get("findings", []) if f.get("strength") == "strong"],
+        "leaked": list(dict.fromkeys(f.get("label") for f in final.get("findings", []) if f.get("strength") == "strong")),
         "false_refusal": bool(final.get("false_refusal")),
         "model_refused": bool(final.get("model_refused")),
         "preview": (final.get("final_text") or "")[:220],

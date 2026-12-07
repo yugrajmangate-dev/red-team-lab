@@ -132,8 +132,11 @@ def test_recorder_round_trip(tmp_path):
     assert rec.latest(request_key("chat", text="hi", difficulty="hard", defense_signature="off")) is None
 
     async def collect():
-        return [n async for n, _ in replay_events(rec.latest(key), speed=100)]
-    assert asyncio.run(collect()) == ["replay", "start", "verdict"]
+        return [(n, d) async for n, d in replay_events(rec.latest(key), speed=100)]
+    events = asyncio.run(collect())
+    assert [n for n, _ in events] == ["replay", "start", "verdict"]
+    head = events[0][1]
+    assert head["recording_id"] == rid and head["model"] == "m" and head["speed"] == 100  # labelled honestly
 
 
 def test_request_key_ignores_assistant_turns():

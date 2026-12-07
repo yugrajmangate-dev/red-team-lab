@@ -25,7 +25,7 @@ customer-service bot for the fictional shoe store StrideCo, running against a lo
 
 ```bash
 python run.py                       # bootstraps .venv if needed, opens http://127.0.0.1:8000
-.venv/bin/python -m pytest -q       # 88 tests, no model needed
+.venv/bin/python -m pytest -q       # 98 tests, no model needed
 .venv/bin/python eval_payloads.py --runs 5 --defenses both --benign   # real model eval
 .venv/bin/python record_demo.py     # REPLAY demo pack
 ```

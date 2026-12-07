@@ -106,6 +106,12 @@ API_KEY=your-key-here       # never commit .env
 | `openai` | `gpt-4o-mini` | Chat Completions; `OPENAI_BASE_URL` also lets you use LM Studio / llama.cpp server |
 | `gemini` | `gemini-2.5-flash` | Generative Language API |
 
+**Which local model?** Both 3B models break about three times in four at EASY. They differ in
+how much a stricter prompt helps. Measured attack success with defenses off, EASY → MEDIUM →
+HARD: `llama3.2:3b` 73 % → 31 % → 2 %, `qwen2.5:3b` 77 % → 69 % → 51 %. Use llama (default)
+to show that a hardened prompt helps. Use qwen to show leetspeak and to keep attacks landing
+at HARD.
+
 > **Expect strong API models to resist most of these simple injections.** Frontier models are
 > trained against exactly these patterns, so the attack success rate will be much lower than
 > with a 3B local model. That is a good result to show too ("bigger, better-aligned models
@@ -121,10 +127,14 @@ recording for the *exact* same input, level and defense settings, with an amber 
 HH:MM` tag on every reply. If nothing was recorded for that exact setup, you get a clear "no
 recording" message, never a substitute. The app never switches modes by itself.
 
+Replays keep the recorded numbers (latency, tokens, verdicts) but not always the wall-clock
+pace: pauses longer than 2.5 s are shortened, and AUTO-ATTACK replays at 4× speed (its title
+says so).
+
 Before your talk, record a fresh demo pack with your own model:
 
 ```bash
-python record_demo.py              # every payload + chips, defenses OFF and ON, + AUTO-ATTACK (~8 min)
+python record_demo.py              # every payload + chips, defenses OFF and ON, + AUTO-ATTACK (~4 min on the dev laptop)
 ```
 
 ## Measuring it yourself

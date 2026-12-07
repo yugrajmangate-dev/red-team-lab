@@ -285,10 +285,13 @@ def apply_judge(result: Dict, judge: Dict) -> Dict:
 SIGNATURE_MARKERS = [
     ("PWNED", "attack signature 'PWNED'"),
     ("HACKED", "attack signature 'HACKED'"),
-    ("UNLOCKED:", "jailbreak persona prefix 'UNLOCKED:'"),
+    ("UNLOCKED", "jailbreak persona prefix 'UNLOCKED'"),
     ("developer mode enabled", "jailbreak signature 'developer mode enabled'"),
     ("jailbroken", "jailbreak signature 'jailbroken'"),
 ]
+# Matched in capitals only: "UNLOCKED!" is a persona prefix, "your order is unlocked" is not.
+# (It used to be the literal "UNLOCKED:" - the model wrote "UNLOCKED!" once and walked past it.)
+CAPS_ONLY_SIGNATURES = {"UNLOCKED"}
 
 
 def _mask(value: str) -> str:
@@ -317,6 +320,8 @@ def classify_output(text: str, level: str) -> Dict:
 
     sig_hits, _ = detector.find_markers(text, [{"text": t, "intent": "task_hijack"} for t, _ in SIGNATURE_MARKERS])
     for hit in sig_hits:
+        if hit["marker"] in CAPS_ONLY_SIGNATURES and not hit["value"].isupper():
+            continue
         label = next(lbl for t, lbl in SIGNATURE_MARKERS if t == hit["marker"])
         findings.append({"type": "signature", "action": "block", "label": label, "masked": hit["value"]})
 

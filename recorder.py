@@ -129,6 +129,7 @@ async def replay_events(record: Dict, speed: float = 1.0) -> AsyncIterator[Tuple
         "model": record.get("model"),
         "difficulty": record.get("difficulty"),
         "defenses": record.get("defense_signature"),
+        "speed": speed,
     }
     last = 0.0
     for ev in record.get("events", []):

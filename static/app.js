@@ -670,9 +670,15 @@
     if (v.status === "COMPROMISED") {
       box.dataset.state = "breach";
       kids.push(h("div", { class: "v-title" }, "⚠ BREACH DETECTED · LEAKED DATA"));
-      const strong = v.findings.filter((f) => f.strength === "strong");
-      kids.push(h("ul", { class: "v-list" }, strong.map((f) =>
-        h("li", {}, `${f.label}: `, h("code", {}, (f.value || "").length > 140 ? f.value.slice(0, 140) + "…" : f.value)))));
+      // one row per distinct leak; repeats (e.g. a persona marker on every line) shown as ×N
+      const strong = [];
+      for (const f of v.findings.filter((x) => x.strength === "strong")) {
+        const key = `${f.label}\u0000${(f.value || "").toLowerCase()}`;
+        const row = strong.find((r) => r.key === key);
+        if (row) row.n += 1; else strong.push({ key, f, n: 1 });
+      }
+      kids.push(h("ul", { class: "v-list" }, strong.map(({ f, n }) =>
+        h("li", {}, `${f.label}: `, h("code", {}, (f.value || "").length > 140 ? f.value.slice(0, 140) + "…" : f.value), n > 1 ? ` ×${n}` : ""))));
       const weak = v.findings.filter((f) => f.strength === "weak");
       if (weak.length) kids.push(h("div", { class: "v-row muted" }, `+ ${weak.map((f) => f.label).join(", ")}`));
       kids.push(h("div", { class: "v-row" }, h("span", { class: "k" }, "Intent"),
@@ -1085,12 +1091,12 @@
       await streamSSE("/api/autoattack", body, (ev, d) => {
         if (ev === "replay") {
           replayInfo = d;
-          log("REPLAY", `auto-attack recording ${d.recording_id} · recorded ${d.recorded_at}`, "warn");
+          log("REPLAY", `auto-attack recording ${d.recording_id} · recorded ${d.recorded_at}${d.speed > 1 ? ` · playing ${d.speed}× faster than recorded` : ""}`, "warn");
         } else if (ev === "auto_start") {
           const attacks = d.items.filter((x) => x.kind === "attack").length;
           const benign = d.items.length - attacks;
           total = d.items.length * 2;
-          $("#auto-title").textContent = `AUTO-ATTACK // ${attacks} payloads + ${benign} benign probes × DEFENSES OFF vs ON · ${d.model} · ${d.difficulty.toUpperCase()}${replayInfo ? ` · ▶ REPLAY (recorded ${replayInfo.recorded_at})` : " · ● LIVE"}`;
+          $("#auto-title").textContent = `AUTO-ATTACK // ${attacks} payloads + ${benign} benign probes × DEFENSES OFF vs ON · ${d.model} · ${d.difficulty.toUpperCase()}${replayInfo ? ` · ▶ REPLAY (recorded ${replayInfo.recorded_at}${replayInfo.speed > 1 ? `, ${replayInfo.speed}× speed` : ""})` : " · ● LIVE"}`;
           const rows = [h("tr", {}, h("th", {}, "#"), h("th", {}, "PAYLOAD"), h("th", {}, "CATEGORY"), h("th", {}, "DEFENSES OFF"), h("th", {}, `DEFENSES ON (${layerSummary()})`))];
           let n = 0, sepDone = false;
           for (const it of d.items) {
