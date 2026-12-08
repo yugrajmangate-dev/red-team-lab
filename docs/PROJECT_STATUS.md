@@ -48,6 +48,11 @@ _Last updated: 2026-12-08_
   with the narrator's replay banner, help overlay, `scene 2` command, `⇧R` reset. No console
   errors, no horizontal overflow.
 
+## Seminar
+
+- Seminar demo delivered live with llama3.2:3b. The 33 recordings from the rehearsal and seminar
+  sessions (real model replies, fake secrets only) are committed, so REPLAY has more material.
+
 ## Pending / ideas
 
 - **Public replay-only copy on Render (decided 2026-12-08, in progress).** Done:
